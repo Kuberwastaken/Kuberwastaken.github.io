@@ -65,7 +65,11 @@ Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai)
 - **Microsiervos**: «Mira mamá, sin cookies»: una web que revela todo lo que un sitio web que se visita puede saber de ti y además te explica cómo lo hace — https://www.microsiervos.com/archivo/internet/sin-cookies-visitas-datos-fingerprinting.html
 - **Don Porqué**: Esta web sabe todo sobre tu ordenador sin utilizar cookies — https://donporque.com/web-sabe-todo-sobre-tu-ordenador-sin-utilizar-cookies/
 - **Decrypt**: Anthropic Accidentally Leaked Claude Code's Source — The Internet Is Keeping It Forever — https://decrypt.co/362917/anthropic-accidentally-leaked-claude-code-source-internet-keeping-forever
+- **InfoWorld**: Anthropic employee error exposes Claude Code source — https://www.infoworld.com/article/4152856/anthropic-employee-error-exposes-claude-code-source.html
 - **Prism News**: Developers Race to Build Rust Ports After Claude Code Source Leak — https://www.prismnews.com/hobbies/rust-programming/developers-race-to-build-rust-ports-after-claude-code
+- **Teckscaler**: Anthropic's Claude Code Entire Source Code Leaked via a Single npm File — https://teckscaler.com/anthropics-claude-code-entire-source-code-leaked/
+- **AI Thinker Lab**: Claude Code Leak 2026: What The 512,000-Line Source Exposure Actually Revealed — https://aithinkerlab.com/claude-code-leak-2026/
+- **AlphaSignal**: Claurst Hits 10K Stars as Open-Source Rust Coding Agent Rivals Claude Code — https://alphasignal.ai/news/claurst-hits-10k-stars-as-open-source-rust-coding-agent-rivals-claude-code
 - **The Independent**: AIs are chatting with each other in the weirdest corner of the internet. Or are they? — https://www.independent.co.uk/tech/moltbook-ai-reddit-social-media-chat-b2915460.html
 - **PC Gamer**: Behold! A single QR code containing a miniaturized take on Doom: 'literally the entire game' — https://www.pcgamer.com/hardware/behold-a-single-qr-code-containing-a-miniaturized-take-on-doom-literally-the-entire-game/
 - **TechSpot**: Doom can now run in a self-contained QR code. Sort of — https://www.techspot.com/news/107642-doom-can-now-run-self-contained-qr-code.html
@@ -90,4 +94,4 @@ Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai)
 - YouTube: https://www.youtube.com/@Kuberwastaken
 - Blog: https://kuber.studio/blog/
 
-_Last updated: 2026-11-16_
+_Last updated: 2026-12-01_

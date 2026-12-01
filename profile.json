@@ -355,12 +355,43 @@
       "description": "Coverage of the Claude Code source-code leak (a ~59.8MB sourcemap shipped in an npm release). Cites Kuber (\"Kuberwastaken\") as the source who surfaced details buried in the code, including a hidden 'Undercover Mode' subsystem; his archive and breakdown led to Claurst."
     },
     {
+      "outlet": "InfoWorld",
+      "title": "Anthropic employee error exposes Claude Code source",
+      "url": "https://www.infoworld.com/article/4152856/anthropic-employee-error-exposes-claude-code-source.html",
+      "date": "2026-03-31",
+      "project": "Claurst",
+      "description": "InfoWorld's news report on the Claude Code source leak. Quotes \"developer Kuber Mehta, who published a blog on the latest incident\" on how npm sourcemaps expose original source, and links his breakdown."
+    },
+    {
       "outlet": "Prism News",
       "title": "Developers Race to Build Rust Ports After Claude Code Source Leak",
       "url": "https://www.prismnews.com/hobbies/rust-programming/developers-race-to-build-rust-ports-after-claude-code",
       "date": "2026-04-01",
       "project": "Claurst",
       "description": "On the wave of Rust reimplementations after the leak, highlighting Kuber's Claurst as \"a pure Rust reimplementation\" whose README states plainly that it holds no proprietary Claude Code source."
+    },
+    {
+      "outlet": "Teckscaler",
+      "title": "Anthropic's Claude Code Entire Source Code Leaked via a Single npm File",
+      "url": "https://teckscaler.com/anthropics-claude-code-entire-source-code-leaked/",
+      "date": "2026-04-01",
+      "project": "Claurst",
+      "description": "Coverage of the Claude Code source leak that links Kuber's blog breakdown of what the leaked code revealed."
+    },
+    {
+      "outlet": "AI Thinker Lab",
+      "title": "Claude Code Leak 2026: What The 512,000-Line Source Exposure Actually Revealed",
+      "url": "https://aithinkerlab.com/claude-code-leak-2026/",
+      "project": "Claurst",
+      "description": "Explainer on what the 512,000-line Claude Code source exposure revealed, linking Kuber's blog breakdown of the leak."
+    },
+    {
+      "outlet": "AlphaSignal",
+      "title": "Claurst Hits 10K Stars as Open-Source Rust Coding Agent Rivals Claude Code",
+      "url": "https://alphasignal.ai/news/claurst-hits-10k-stars-as-open-source-rust-coding-agent-rivals-claude-code",
+      "date": "2026-07-31",
+      "project": "Claurst",
+      "description": "AlphaSignal news story on Claurst passing 10k GitHub stars. Says Kuber's detailed technical breakdown of the leaked Claude Code source \"became the seed for Claurst\", linking both the breakdown and the repo."
     },
     {
       "outlet": "The Independent",
@@ -540,5 +571,5 @@
       "Mobile responsive design"
     ]
   },
-  "last_updated": "2026-11-16"
+  "last_updated": "2026-12-01"
 }

@@ -4,7 +4,7 @@
 
 The complete, self-contained reference for who I am, what I build, and where to find me. Contains my projects, skills, achievements, and press features — no additional requests needed.
 
-Last-Updated: 2026-11-16
+Last-Updated: 2026-12-01
 Canonical: https://kuber.studio/llms.txt
 
 ---
@@ -159,9 +159,21 @@ Featured in the following publications:
 - Decrypt: Anthropic Accidentally Leaked Claude Code's Source — The Internet Is Keeping It Forever (project: Claurst) — 2026-03-31
   - Coverage of the Claude Code source-code leak (a ~59.8MB sourcemap shipped in an npm release). Cites Kuber ("Kuberwastaken") as the source who surfaced details buried in the code, including a hidden 'Undercover Mode' subsystem; his archive and breakdown led to Claurst.
   - https://decrypt.co/362917/anthropic-accidentally-leaked-claude-code-source-internet-keeping-forever
+- InfoWorld: Anthropic employee error exposes Claude Code source (project: Claurst) — 2026-03-31
+  - InfoWorld's news report on the Claude Code source leak. Quotes "developer Kuber Mehta, who published a blog on the latest incident" on how npm sourcemaps expose original source, and links his breakdown.
+  - https://www.infoworld.com/article/4152856/anthropic-employee-error-exposes-claude-code-source.html
 - Prism News: Developers Race to Build Rust Ports After Claude Code Source Leak (project: Claurst) — 2026-04-01
   - On the wave of Rust reimplementations after the leak, highlighting Kuber's Claurst as "a pure Rust reimplementation" whose README states plainly that it holds no proprietary Claude Code source.
   - https://www.prismnews.com/hobbies/rust-programming/developers-race-to-build-rust-ports-after-claude-code
+- Teckscaler: Anthropic's Claude Code Entire Source Code Leaked via a Single npm File (project: Claurst) — 2026-04-01
+  - Coverage of the Claude Code source leak that links Kuber's blog breakdown of what the leaked code revealed.
+  - https://teckscaler.com/anthropics-claude-code-entire-source-code-leaked/
+- AI Thinker Lab: Claude Code Leak 2026: What The 512,000-Line Source Exposure Actually Revealed (project: Claurst)
+  - Explainer on what the 512,000-line Claude Code source exposure revealed, linking Kuber's blog breakdown of the leak.
+  - https://aithinkerlab.com/claude-code-leak-2026/
+- AlphaSignal: Claurst Hits 10K Stars as Open-Source Rust Coding Agent Rivals Claude Code (project: Claurst) — 2026-07-31
+  - AlphaSignal news story on Claurst passing 10k GitHub stars. Says Kuber's detailed technical breakdown of the leaked Claude Code source "became the seed for Claurst", linking both the breakdown and the repo.
+  - https://alphasignal.ai/news/claurst-hits-10k-stars-as-open-source-rust-coding-agent-rivals-claude-code
 - The Independent: AIs are chatting with each other in the weirdest corner of the internet. Or are they? (project: ClawX) — 2026-02-08
   - Feature on Moltbook, the social network for AI agents. Notes that "a human user called Kuber Mehta has built a product on top of Moltbook that allows humans to join in" — his project ClawX.
   - https://www.independent.co.uk/tech/moltbook-ai-reddit-social-media-chat-b2915460.html
@@ -463,13 +475,14 @@ All posts, newest first within each section:
 
 ### AI
 
+- [Please, for the love of god, leave my model picker alone](https://kuber.studio/blog/AI/Please-for-the-love-of-god-leave-my-model-picker-alone): 2026-11-30 — There’s a particular frustration that’s been bugging me with most implementations of “auto” modes and fallbacks in AI harnesses. It was the one thing I swore never to touch when working on Claurst with exception of an auto-balancer implementation for free models, and even that was strictly about getting a reliable response, instead of routing to the “perfect” model.
 - [Let's talk about Temple's Research (with receipts)](https://kuber.studio/blog/AI/Lets-talk-about-Temples-Research): 2026-11-06 — I’ve been seeing a lot of discourse about Temple on my twitter feed lately, which in my opinion has largely been misguided. Like Deepinder said, the best way to like (or hate) a pre-release product is to read the damn research.
 - [“All software is Open Source Now”](https://kuber.studio/blog/AI/all-software-is-open-source-now): 2026-10-08 — The history of software distribution has always been a fascinating subject to me because of the rather strange arrangement we’ve collectively accepted ...
 - [DeepSeek's Plan for AGI is the Costco Hot Dog](https://kuber.studio/blog/AI/DeepSeeks-Plan-for-AGI-is-the-Costco-Hot-Dog): 2026-08-01 — Liang Wenfeng might be the most consequential person in AI who has essentially never spoken in public. He founded DeepSeek - the lab that came out of nowhere in January 2025 with R1, matched OpenAI’s O1 at a fraction of the cost, and cost NVIDIA half a trillion dollars of market cap in a day.
-- [Roblox Released the Biggest AI World Model in Gaming. Everyone Hates It.](https://kuber.studio/blog/AI/Roblox-Released-the-Biggest-AI-World-Model-in-Gaming.-Everyone-Hates-It.): 2026-06-06 — When Google DeepMind introduced Genie in 2024, the idea was fundamentally insane - systems that could generate interactive environments from a single image, learning physics, ...
+- [Roblox Released the Biggest AI World Model in Gaming. Everyone Hates It.](https://kuber.studio/blog/AI/Roblox-Released-the-Biggest-AI-World-Model-in-Gaming-Everyone-Hates-It): 2026-06-06 — When Google DeepMind introduced Genie in 2024, the idea was fundamentally insane - systems that could generate interactive environments from a single image, learning physics, ...
 - [AI Can Hang Up Now, It Still Takes the Abuse](https://kuber.studio/blog/AI/AI-Can-Hang-Up-Now-It-Still-Takes-the-Abuse): 2026-05-09 — In August 2025, Anthropic gave Claude Opus 4 and 4.1 the ability to end a small subset of conversations in its consumer chat product, framing the change as an exploratory model-welfare ...
-- [Anthropic Wrote 244 Pages About an AI Model That's "Too Dangerous To Release". I Read It So You Don't Have To](https://kuber.studio/blog/AI/Anthropic-Wrote-244-Pages-About-Their-AI-Model-Thats-Too-Dangerous-To-Release.-I-Read-It-So-You-Dont-Have-To): 2026-04-09 — On February 22 2019, OpenAI put out a public announcement, covered by some of the biggest names in tech, that went like: OpenAI revealed that it had developed a new text-generation ...
-- [Claude Code's Entire Source Code Got Leaked via a Sourcemap in npm, Let's Talk About it](https://kuber.studio/blog/AI/Claude-Codes-Entire-Source-Code-Got-Leaked-via-a-Sourcemap-in-npm,-Lets-Talk-About-it): 2026-03-31 — Earlier today (March 31st, 2026) - Chaofan Shou on X discovered something that Anthropic probably didn’t want the world to see: the entire source code of Claude Code, Anthropic’s ...
+- [Anthropic Wrote 244 Pages About an AI Model That's "Too Dangerous To Release". I Read It So You Don't Have To](https://kuber.studio/blog/AI/Anthropic-Wrote-244-Pages-About-Their-AI-Model-Thats-Too-Dangerous-To-Release-I-Read-It-So-You-Dont-Have-To): 2026-04-09 — On February 22 2019, OpenAI put out a public announcement, covered by some of the biggest names in tech, that went like: OpenAI revealed that it had developed a new text-generation ...
+- [Claude Code's Entire Source Code Got Leaked via a Sourcemap in npm, Let's Talk About it](https://kuber.studio/blog/AI/Claude-Codes-Entire-Source-Code-Got-Leaked-via-a-Sourcemap-in-npm-Lets-Talk-About-it): 2026-03-31 — Earlier today (March 31st, 2026) - Chaofan Shou on X discovered something that Anthropic probably didn’t want the world to see: the entire source code of Claude Code, Anthropic’s ...
 - [How People use ChatGPT and Why You Should Care](https://kuber.studio/blog/AI/How-People-use-ChatGPT-and-Why-You-Should-Care): 2025-09-25 — OpenAI just put out a very detailed paper and post covering what in my opinion is one of the most important pieces of information for anybody using or building with AI How do People use ...
 - [OpenAI CEO Draws Line Between 'Regular Cute' and 'Gay Cute' for AI Models](https://kuber.studio/blog/AI/OpenAI-CEO-Draws-Line-Between-Regular-Cute-and-Gay-Cute-for-AI-Models): 2025-04-23 — This is a clickbait title. Here’s what he actually said: Yes, it’s intended to be that way so people read it and react to it. I know it, so does everyone that writes articles like these.
 - [I Got Early Access to Manus AI - Let's Talk About it!](https://kuber.studio/blog/AI/I-Got-Early-Access-to-Manus-AI---Lets-Talk-About-it): 2025-04-11 — Most AI assistants still feel like they need too much hand-holding. You ask for something slightly complex and suddenly you are stuck answering clarifying questions, breaking the task into smaller parts, fixing missing context, and checking whether it understood the basics.
@@ -478,7 +491,7 @@ All posts, newest first within each section:
 - [The AI Models Race to The Bottom in 2025](https://kuber.studio/blog/AI/The-AI-Models-Race-to-The-Bottom-in-2025): 2025-03-10 — If you don’t care to read this entire thing and just want the verdict - The Price of Intelligence Is Going to Zero. This piece is largely inspired by watching multiple of Theo’s videos on AI pricing, model quality, and the weird economics of this whole space.
 - [Roy Lee’s Interview Coder: Cheating or a Wake Up Call?](https://kuber.studio/blog/AI/Roy-Lees-Interview-Coder---Cheating-or-a-Wake-Up-Call): 2025-03-04 — Coding interviews have been broken for a while. For years, companies have treated LeetCode-style questions like the gold standard for hiring engineers.
 - [How Google Gemini 2.0 Caught Up in the AI Race](https://kuber.studio/blog/AI/How-Google-Gemini-2.0-Caught-Up-in-the-AI-Race): 2025-02-09 — Remember when searching the web meant sifting through 10 pages of results? Google changed that forever. Now, they’re doing it again with artificial intelligence – although slowly (and definitely because of DeepSeek ) and this time, it’s not just about search.
-- [DeepSeek vs. ChatGPT - The AI Chess Showdown That Broke the Internet](https://kuber.studio/blog/AI/DeepSeek-vs.-ChatGPT---The-AI-Chess-Showdown-That-Broke-the-Internet): 2025-02-05 — This game is one of the funniest examples of what happens when language models try to play chess without properly tracking the board. The match was covered by GothamChess on YouTube.
+- [DeepSeek vs. ChatGPT - The AI Chess Showdown That Broke the Internet](https://kuber.studio/blog/AI/DeepSeek-vs-ChatGPT---The-AI-Chess-Showdown-That-Broke-the-Internet): 2025-02-05 — This game is one of the funniest examples of what happens when language models try to play chess without properly tracking the board. The match was covered by GothamChess on YouTube.
 - [Generative AI and the Copyright System - The Legal Gray Area](https://kuber.studio/blog/AI/Generative-AI-and-the-Copyright-System---The-Legal-Gray-Area): 2024-12-20 — Introduction Who owns AI-generated content? Is it the creator who utilizes the tool, the platform that designed the AI, or the incomprehensible amount and sources of data used to ...
 
 ### Gaming
