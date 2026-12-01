@@ -2,7 +2,7 @@
 
 > Concise profile, auto-generated from source data. For the complete, machine-readable references see https://kuber.studio/llms.txt and https://kuber.studio/profile.json
 
-19-year-old AI developer from New Delhi, India.
+20-year-old AI developer from New Delhi, India.
 
 Hi! I'm Kuber Mehta (kuberwastaken), an AI developer from New Delhi, India.
 
@@ -21,6 +21,7 @@ Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai)
 ## Key projects
 - **Claurst** — Claude Code ported to Rust & a Breakdown of the Claude Code leak & discoveries. Hit 7k stars in its first week (10k+ now) & GitHub trending on 31 March 2026. ([site](https://claurst.kuber.studio), [code](https://github.com/Kuberwastaken/claurst/))
 - **Autonomous Counterexample Discovery with Agentic Loops** — Disproved [11+ graph theory conjectures](https://github.com/google-deepmind/formal-conjectures/pulls?q=is%3Apr+author%3AKuberwastaken+is%3Amerged), starting with [WOWII 63 & 85](https://github.com/google-deepmind/formal-conjectures/pull/4592), with agentic loops running GPT 5.6 Terra Medium in Claurst — now an autonomous counterexample-discovery program working with Google DeepMind's formal-conjectures maintainers, 24 PRs upstream so far. ([code](https://github.com/Kuberwastaken/c5-k4))
+  - Count clarity: Upstream status (2026-10-18): 24 PRs were submitted; 19 merged, 1 open, and 4 closed unmerged. The 19 merged PRs are 6 disproof PRs covering 7 conjectures, 1 proof PR, and 12 formalisation-repair PRs. Keep these units separate: the portfolio's 11+ headline is a campaign disproof tally with attribution and novelty caveats documented in the results index, not the merged-upstream PR count. Results index: https://github.com/Kuberwastaken/c5-k4/blob/main/RESULTS.md
 - **Math Gambling** — A volunteer-computing search for integers x, y, and z where x³ + y³ + z³ = 114. Stake spare processor time in the browser or run the local worker; every exact search expands the shared frontier, and one winning hand would settle a famously stubborn case of the sum-of-three-cubes problem. ([site](https://kuber.studio/math-gambling/), [code](https://github.com/Kuberwastaken/math-gambling))
 - **The macOS Driver HP Never Wrote** — [3.5M+ views on X](https://x.com/kuberwastaken/status/2089377982536388964) and [#1 on trending](https://x.com/i/trending/2089711059703857493), Aug 18 2026. Wanted to save the HP Laser 1008a we have at home that never had a non-Windows driver, so I sat with Claude and wrote a fully native Apple Silicon driver for it, Cmd+P just works from any app now. ([code](https://github.com/Kuberwastaken/hp-laser-1008a-macos))
 - **DOOMme** — Running DOOM (1993) in a GitHub Readme. ([code](https://github.com/Kuberwastaken/DoomMe))
@@ -64,7 +65,11 @@ Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai)
 - **Microsiervos**: «Mira mamá, sin cookies»: una web que revela todo lo que un sitio web que se visita puede saber de ti y además te explica cómo lo hace — https://www.microsiervos.com/archivo/internet/sin-cookies-visitas-datos-fingerprinting.html
 - **Don Porqué**: Esta web sabe todo sobre tu ordenador sin utilizar cookies — https://donporque.com/web-sabe-todo-sobre-tu-ordenador-sin-utilizar-cookies/
 - **Decrypt**: Anthropic Accidentally Leaked Claude Code's Source — The Internet Is Keeping It Forever — https://decrypt.co/362917/anthropic-accidentally-leaked-claude-code-source-internet-keeping-forever
+- **InfoWorld**: Anthropic employee error exposes Claude Code source — https://www.infoworld.com/article/4152856/anthropic-employee-error-exposes-claude-code-source.html
 - **Prism News**: Developers Race to Build Rust Ports After Claude Code Source Leak — https://www.prismnews.com/hobbies/rust-programming/developers-race-to-build-rust-ports-after-claude-code
+- **Teckscaler**: Anthropic's Claude Code Entire Source Code Leaked via a Single npm File — https://teckscaler.com/anthropics-claude-code-entire-source-code-leaked/
+- **AI Thinker Lab**: Claude Code Leak 2026: What The 512,000-Line Source Exposure Actually Revealed — https://aithinkerlab.com/claude-code-leak-2026/
+- **AlphaSignal**: Claurst Hits 10K Stars as Open-Source Rust Coding Agent Rivals Claude Code — https://alphasignal.ai/news/claurst-hits-10k-stars-as-open-source-rust-coding-agent-rivals-claude-code
 - **The Independent**: AIs are chatting with each other in the weirdest corner of the internet. Or are they? — https://www.independent.co.uk/tech/moltbook-ai-reddit-social-media-chat-b2915460.html
 - **PC Gamer**: Behold! A single QR code containing a miniaturized take on Doom: 'literally the entire game' — https://www.pcgamer.com/hardware/behold-a-single-qr-code-containing-a-miniaturized-take-on-doom-literally-the-entire-game/
 - **TechSpot**: Doom can now run in a self-contained QR code. Sort of — https://www.techspot.com/news/107642-doom-can-now-run-self-contained-qr-code.html
@@ -89,4 +94,4 @@ Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai)
 - YouTube: https://www.youtube.com/@Kuberwastaken
 - Blog: https://kuber.studio/blog/
 
-_Last updated: 2026-10-04_
+_Last updated: 2026-12-01_

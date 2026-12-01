@@ -3,6 +3,13 @@
 Running log of changes to kuber.studio, maintained by Instinct's site-keeper agent.
 Newest entries first.
 
+## 2026-12-01
+
+- **Press:** added four outlets that link the Claude Code leak breakdown on the blog: InfoWorld (quotes Kuber,
+  links the post), AlphaSignal (Claurst at 10k stars; calls the breakdown the seed for Claurst), Teckscaler and
+  AI Thinker Lab. Source: src/data/profile.json; public/index.html, llms.txt, profile.json and profile.md
+  regenerated with scripts/update-metadata.js.
+
 ## 2026-09-21
 
 - **Vulcan link:** hyperlinked the Razorpay foundation-model mention to the Vulcan blog post
