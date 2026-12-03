@@ -7,10 +7,10 @@
 Hi! I'm Kuber Mehta (kuberwastaken), an AI developer from New Delhi, India.
 
 I'm studying Computer Science & Machine Learning at BITS Pilani and AI & Data Science at IP University.
-I'm currently part of [Razorpay's](https://razorpay.com) Central AI team in the Founders' Office, where we primarily build foundational models ([Vulcan](https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/)) and agent-to-agent (A2A) systems. Alongside that, I work on generative UI for LLMs, world-model caching, and more at [PolyThink Labs](https://www.polyth.ink/).
+I'm currently part of [Razorpay's](https://razorpay.com) Central AI team in the Founders' Office, where we primarily build foundational models ([Vulcan](https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/)) and [agent-to-agent (A2A) systems](https://x.com/RazorpayTech/status/2127737311756800082) like [Hive](https://x.com/RazorpayTech/status/2125610976917835803), our A2A protocol that lets AI agents answer questions from live, permissioned teammate context with source-cited answers in seconds. Alongside that, I work on generative UI for LLMs, world-model caching, and more at [PolyThink Labs](https://www.polyth.ink/).
 
 ## Current role
-I'm part of Razorpay's Central AI team in the Founders' Office, where we primarily build foundational models ([Vulcan](https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/)) and agent-to-agent (A2A) systems.
+I'm part of Razorpay's Central AI team in the Founders' Office, where we primarily build foundational models ([Vulcan](https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/)) and [agent-to-agent (A2A) systems](https://x.com/RazorpayTech/status/2127737311756800082) like [Hive](https://x.com/RazorpayTech/status/2125610976917835803), our A2A protocol that lets AI agents answer questions from live, permissioned teammate context with source-cited answers in seconds.
 
 Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai), AI Agents Websocket Framework LEAD Intern @ HTMX (thanks Twitter)
 
@@ -50,6 +50,8 @@ Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai)
 ## Press & media
 - **illegible podcast**: Built 53 projects at 19, now reports to a YC unicorn founder - Kuber Mehta — https://illegibleworld.substack.com/p/built-53-projects-at-19-now-reports
 - **illegible podcast - YouTube**: Built 53 projects at 19, now reports to a YC unicorn founder - Kuber Mehta — https://www.youtube.com/watch?v=7_YisPfWXoM
+- **OpenAI**: Searching for distant planets with Astra — https://openai.com/index/searching-for-distant-planets-with-astra/
+- **OpenAI**: You can just build things [with hardware] - Kindle AI Usage Display — https://youcanjustbuildthings.openai.chatgpt.site/projects/submission-8133b4dec277fe58e2c3e0a3bc317fa1a2e33b28e9035bba9bd2a73612241224
 - **Grokipedia**: Claurst — https://grokipedia.com/page/Claurst
 - **Grokipedia**: Backdooms — https://grokipedia.com/page/Backdooms
 - **Tom's Hardware**: Dev uses Claude AI to create native macOS driver for 'obscure' Windows-only printer — Linux container hack enables system-wide Cmd-P printing, driver now available on GitHub — https://www.tomshardware.com/tech-industry/artificial-intelligence/dev-uses-claude-ai-to-create-native-macos-driver-for-obscure-windows-only-printer-linux-container-hack-enables-system-wide-cmd-p-printing-driver-now-available-on-github
@@ -94,4 +96,4 @@ Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai)
 - YouTube: https://www.youtube.com/@Kuberwastaken
 - Blog: https://kuber.studio/blog/
 
-_Last updated: 2026-12-01_
+_Last updated: 2026-12-03_
