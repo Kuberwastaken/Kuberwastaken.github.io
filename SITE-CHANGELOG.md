@@ -3,6 +3,21 @@
 Running log of changes to kuber.studio, maintained by Instinct's site-keeper agent.
 Newest entries first.
 
+## 2026-12-03
+
+- **Press: two OpenAI entries.** "Searching for distant planets with Astra" (openai.com, 2026-11-24), which names
+  Kuber as the amateur astronomer who independently found the same 13.8-day KIC 5689121 signal; and OpenAI's
+  "You can just build things [with hardware]" showcase, where his Kindle AI Usage Display is ranked #1 of 24
+  projects by community votes. Source: src/data/profile.json media_appearances; public/ regenerated with
+  scripts/update-metadata.js.
+- **Planethunt card:** description trimmed, now ends "cited by OpenAI" (src/data/projects.json).
+- **Razorpay A2A/Hive:** bio and current-role lines hyperlink "agent-to-agent (A2A) systems" to the RazorpayTech
+  Hive announcement (x.com/RazorpayTech/status/2127737311756800082) and add Hive context linked to
+  x.com/RazorpayTech/status/2125610976917835803 (claims kept to what those posts say).
+- **Resume (repo Kuberwastaken/Resume):** Kepler Planetary Candidate entry trimmed to two lines ending with
+  "featured by OpenAI on their blog" hyperlinked to the Astra article; Razorpay bullet links A2A systems and Hive
+  the same way. Still one page.
+
 ## 2026-12-01
 
 - **Press:** added four outlets that link the Claude Code leak breakdown on the blog: InfoWorld (quotes Kuber,

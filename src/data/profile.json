@@ -13,11 +13,11 @@
     },
     "bio": {
         "intro": "Hi! I'm Kuber Mehta (kuberwastaken), an AI developer from New Delhi, India.",
-        "education": "I'm studying Computer Science & Machine Learning at BITS Pilani and AI & Data Science at IP University.<br>I'm currently part of <a href=\"https://razorpay.com\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: #5abb9a; text-decoration: underline;\">Razorpay's</a> Central AI team in the Founders' Office, where we primarily build foundational models (<a href=\"https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: #5abb9a; text-decoration: underline;\">Vulcan</a>) and agent-to-agent (A2A) systems. Alongside that, I work on generative UI for LLMs, world-model caching, and more at <a href=\"https://www.polyth.ink/\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: #5abb9a; text-decoration: underline;\">PolyThink Labs</a>.",
+        "education": "I'm studying Computer Science & Machine Learning at BITS Pilani and AI & Data Science at IP University.<br>I'm currently part of <a href=\"https://razorpay.com\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: #5abb9a; text-decoration: underline;\">Razorpay's</a> Central AI team in the Founders' Office, where we primarily build foundational models (<a href=\"https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: #5abb9a; text-decoration: underline;\">Vulcan</a>) and <a href=\"https://x.com/RazorpayTech/status/2127737311756800082\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: #5abb9a; text-decoration: underline;\">agent-to-agent (A2A) systems</a> like <a href=\"https://x.com/RazorpayTech/status/2125610976917835803\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: #5abb9a; text-decoration: underline;\">Hive</a>, our A2A protocol that lets AI agents answer questions from live, permissioned teammate context with source-cited answers in seconds. Alongside that, I work on generative UI for LLMs, world-model caching, and more at <a href=\"https://www.polyth.ink/\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: #5abb9a; text-decoration: underline;\">PolyThink Labs</a>.",
         "projects_highlight": "Chances are, you've come here after seeing one of my projects. Most of them start as an intrusive idea and turn into what I call a SideQuest — run <span class=\"command-link\" data-command=\"projects\" style=\"color: #5abb9a; cursor: pointer; text-decoration: underline;\">Projects</span> to see some of my favorites.",
         "blog_highlight": "I also <span class=\"command-link\" data-command=\"projects\" style=\"color: #5abb9a; cursor: pointer; text-decoration: underline;\">write a blog named MindDump</span> now at 50-100k readers per month.",
         "current_work": "",
-        "current_role": "I'm part of Razorpay's Central AI team in the Founders' Office, where we primarily build foundational models (<a href=\"https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: #5abb9a; text-decoration: underline;\">Vulcan</a>) and agent-to-agent (A2A) systems.",
+        "current_role": "I'm part of Razorpay's Central AI team in the Founders' Office, where we primarily build foundational models (<a href=\"https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: #5abb9a; text-decoration: underline;\">Vulcan</a>) and <a href=\"https://x.com/RazorpayTech/status/2127737311756800082\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: #5abb9a; text-decoration: underline;\">agent-to-agent (A2A) systems</a> like <a href=\"https://x.com/RazorpayTech/status/2125610976917835803\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color: #5abb9a; text-decoration: underline;\">Hive</a>, our A2A protocol that lets AI agents answer questions from live, permissioned teammate context with source-cited answers in seconds.",
         "skills_highlight": "",
         "history": "Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai), AI Agents Websocket Framework LEAD Intern @ HTMX (thanks Twitter)",
         "fun_fact": "Fun Fact: I started making games on Roblox when I was 12, made over 1 Million Robux by 14, at 16 I got into 3D modelling and won India's biggest student contest for it, and I almost went to culinary school at 17 because I sucked at math - glad it worked out though :)",
@@ -193,6 +193,22 @@
             "title": "Built 53 projects at 19, now reports to a YC unicorn founder - Kuber Mehta",
             "url": "https://www.youtube.com/watch?v=7_YisPfWXoM",
             "description": "YouTube version of the illegible podcast conversation."
+        },
+        {
+            "outlet": "OpenAI",
+            "title": "Searching for distant planets with Astra",
+            "url": "https://openai.com/index/searching-for-distant-planets-with-astra/",
+            "date": "2026-11-24",
+            "project": "Planethunt",
+            "description": "OpenAI's post on AI-assisted amateur planet searches names Kuber Mehta as the amateur astronomer who independently found the same 13.8-day signal from red dwarf KIC 5689121 in public Kepler data."
+        },
+        {
+            "outlet": "OpenAI",
+            "title": "You can just build things [with hardware] - Kindle AI Usage Display",
+            "url": "https://youcanjustbuildthings.openai.chatgpt.site/projects/submission-8133b4dec277fe58e2c3e0a3bc317fa1a2e33b28e9035bba9bd2a73612241224",
+            "date": "2026-10-16",
+            "project": "Kindle AI Usage Display",
+            "description": "OpenAI's community hardware-builds showcase features his Kindle AI Usage Display - a 10-year-old Kindle jailbroken with Codex into an always-on e-ink AI usage dashboard - currently ranked #1 of 24 projects by community votes."
         },
         {
             "outlet": "Grokipedia",
