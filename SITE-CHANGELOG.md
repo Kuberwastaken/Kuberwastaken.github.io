@@ -17,6 +17,7 @@ Newest entries first.
 - **Resume (repo Kuberwastaken/Resume):** Kepler Planetary Candidate entry trimmed to two lines ending with
   "featured by OpenAI on their blog" hyperlinked to the Astra article; Razorpay bullet links A2A systems and Hive
   the same way. Still one page.
+- **Razorpay bullet rework (his call):** Hive now reads as his solo build ("independently built Hive"), team work is the Payments Foundation Model and LLM finetuning; same framing in bio/current_role. TREAT AI is now "exited" (was "acquired undisclosed" on the resume, "Acquired." on the project card).
 
 ## 2026-12-01
 

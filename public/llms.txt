@@ -303,7 +303,7 @@ A DIY stateless engine with 8000+ markdown files and WebP images linked together
 
 - TREAT — TREAT is an AI-powered platform for trigger recognition in movies and TV, making content more accessible and enjoyable.
 
-Acquired.
+Exited.
   - GitHub: https://github.com/Kuberwastaken/TREAT
 
 ### Ventures & tools
