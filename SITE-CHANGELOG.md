@@ -3,6 +3,10 @@
 Running log of changes to kuber.studio, maintained by Instinct's site-keeper agent.
 Newest entries first.
 
+## 2026-12-04
+
+- **Planethunt card:** "cited by OpenAI" is now "[featured by OpenAI on their blog](https://openai.com/index/searching-for-distant-planets-with-astra/)" (his wording), a markdown link that the card renderer and the static fallback both turn into a styled anchor.
+
 ## 2026-12-03
 
 - **Press: two OpenAI entries.** "Searching for distant planets with Astra" (openai.com, 2026-11-24), which names

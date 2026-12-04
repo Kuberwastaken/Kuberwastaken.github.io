@@ -22,7 +22,7 @@
     },
     {
         "title": "Planethunt",
-        "description": "Discovered a Planetary Candidate in the Kepler field from pixel-peeping dimming data with Codex, cited by OpenAI.",
+        "description": "Discovered a Planetary Candidate in the Kepler field from pixel-peeping dimming data with Codex, [featured by OpenAI on their blog](https://openai.com/index/searching-for-distant-planets-with-astra/).",
         "website": "https://kuber.studio/planethunt/",
         "github": "https://github.com/Kuberwastaken/planethunt",
         "mobilePreviewImg": "https://cdn.jsdelivr.net/gh/Kuberwastaken/Kuberwastaken.github.io/public/images/kuberwastaken-planethunt.jpg",
