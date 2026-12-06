@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import projectsBase from '../data/projects.json';
 import { pageWidth, onPageResize } from '../utils/page-width';
 
@@ -31,8 +31,8 @@ const projects = projectsBase.filter(p => !p.hidden && !p.archived);
 const archivedProjects = projectsBase.filter(p => !p.hidden && p.archived);
 const carouselProjects = [...projects, ...archivedProjects];
 
-// The four small projects sit on one equal-height row at the bottom of the main grid
-const BOTTOM_ROW_TITLES = ['MiniLMs', "What's in a LinkedIn Name?", 'NoGreeting', 'Scorpius'];
+// The four small projects go last in the main grid, tiled like every other card
+const LAST_TITLES = ['MiniLMs', "What's in a LinkedIn Name?", 'NoGreeting', 'Scorpius'];
 
 const badgeLinks = (project) => {
   const badges = [];
@@ -263,6 +263,10 @@ const MobileProjectsCarousel = () => {
 
 const ProjectsMasonry = () => {
   const [columns, setColumns] = useState(3);
+  // Measured card heights (by title), so each card goes into the shortest column
+  const heightsRef = useRef({});
+  const rootRef = useRef(null);
+  const [, setMeasuredRound] = useState(0);
 
   useEffect(() => {
     // Columns follow the page's width (smaller than the window when tiled)
@@ -277,17 +281,36 @@ const ProjectsMasonry = () => {
     return onPageResize(updateColumns);
   }, []);
 
+  // Masonry: each card goes into the currently shortest column (measured heights
+  // once rendered; a rough estimate on the first pass), keeping list order.
+  const estimateHeight = (project) => 300 + Math.ceil(String(project.description || '').length / 34) * 19;
   const toColumns = (list) => {
     const cols = Array.from({ length: columns }, () => []);
-    list.forEach((project, i) => {
-      cols[i % columns].push(project);
+    const heights = Array(columns).fill(0);
+    list.forEach((project) => {
+      const i = heights.indexOf(Math.min(...heights));
+      cols[i].push(project);
+      heights[i] += (heightsRef.current[project.title] || estimateHeight(project)) + 32;
     });
     return cols;
   };
 
+  // After layout, measure the cards; if any height changed, lay out again once
+  useLayoutEffect(() => {
+    if (!rootRef.current) return;
+    let changed = false;
+    rootRef.current.querySelectorAll('.project-masonry-card[data-title]').forEach((el) => {
+      const t = el.getAttribute('data-title');
+      const h = el.offsetHeight;
+      if (h && Math.abs((heightsRef.current[t] || 0) - h) > 4) { heightsRef.current[t] = h; changed = true; }
+    });
+    if (changed) setMeasuredRound((n) => n + 1);
+  });
+
   const renderProjectCard = (project) => (
               <div
                 key={project.title}
+                data-title={project.title}
                 className="project-masonry-card"
                 style={{
                   display: 'inline-block',
@@ -482,25 +505,11 @@ const ProjectsMasonry = () => {
   );
 
   return (
-    <>
-      {renderGrid(toColumns(projects.filter(pr => !BOTTOM_ROW_TITLES.includes(pr.title))), '')}
-      <div
-        className="bottom-row-grid"
-        style={{
-          display: 'flex',
-          gap: '32px',
-          maxWidth: 1300,
-          margin: '0 auto',
-          padding: '0 0 8px',
-          alignItems: 'stretch',
-        }}
-      >
-        {BOTTOM_ROW_TITLES.map(t => projects.find(pr => pr.title === t)).filter(Boolean).map(pr => (
-          <div key={pr.title} style={{ flex: 1, minWidth: 0, display: 'flex' }}>
-            {renderProjectCard(pr)}
-          </div>
-        ))}
-      </div>
+    <div ref={rootRef} style={{ display: 'contents' }}>
+      {renderGrid(toColumns([
+        ...projects.filter(pr => !LAST_TITLES.includes(pr.title)),
+        ...LAST_TITLES.map(t => projects.find(pr => pr.title === t)).filter(Boolean),
+      ]), '')}
       {archivedProjects.length > 0 && (
         <>
           <div
@@ -599,24 +608,12 @@ const ProjectsMasonry = () => {
           filter: none;
           opacity: 1;
         }
-        .bottom-row-grid .project-masonry-card {
-          align-self: stretch !important;
-          width: 100%;
-        }
-        @container page (max-width: 1300px) {
-          .bottom-row-grid { flex-wrap: wrap; }
-          .bottom-row-grid > div { flex: 1 1 44%; }
-        }
-        @container page (max-width: 900px) {
-          .bottom-row-grid > div { flex: 1 1 100%; }
-        }
         @container page (max-width: 700px) {
           .archive-heading { display: none; }
-          .bottom-row-grid { display: none !important; }
         }
       `}</style>
       <MobileProjectsCarousel />
-    </>
+    </div>
   );
 };
 
