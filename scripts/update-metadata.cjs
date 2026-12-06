@@ -1397,7 +1397,7 @@ function updateAppRoutes() {
     const dir = path.join(__dirname, '../build', route);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'index.html'),
-      html.replace('<link rel="canonical" href="https://kuber.studio/">', `<link rel="canonical" href="https://kuber.studio/${route}">`));
+      html.replace('<link rel="canonical" href="https://kuber.studio/">', `<link rel="canonical" href="https://kuber.studio/${route}/">`));
   });
   console.log(`✅ App routes served as real pages: ${APP_ROUTES.map(r => '/' + r).join(', ')}`);
 }
@@ -1433,7 +1433,7 @@ function updateSitemap() {
     ] },
     { loc: `${base}/projects/`, lastmod: projectsDate },
     ...projectsData.map(p => ({ loc: `${base}/projects/${projectSlug(p.title)}/`, lastmod: projectsDate })),
-    { loc: `${base}/tos`, lastmod: gitDate(['src/components/ToS.js']) },
+    { loc: `${base}/tos/`, lastmod: gitDate(['src/components/ToS.js']) },
     { loc: `${base}/blog/` },
   ];
 
