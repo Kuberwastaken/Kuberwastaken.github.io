@@ -127,7 +127,7 @@ function createUnifiedToolbar(terminal: KuberTerminal): HTMLElement {
 
   // Paste
   const pasteBtn = document.createElement('button');
-  pasteBtn.className = 'kuber-vkey action';
+  pasteBtn.className = 'kuber-vkey action wide';
   pasteBtn.textContent = 'Paste';
   pasteBtn.addEventListener('click', async (e) => {
     e.stopPropagation();
@@ -178,7 +178,7 @@ function createUnifiedToolbar(terminal: KuberTerminal): HTMLElement {
 
   // Copy (lines up under Paste)
   const copyBtn = document.createElement('button');
-  copyBtn.className = 'kuber-vkey action';
+  copyBtn.className = 'kuber-vkey action wide';
   copyBtn.textContent = 'Copy';
   copyBtn.addEventListener('click', async (e) => {
     e.stopPropagation();

@@ -126,16 +126,21 @@ html.ks-dragging body { outline: 2px dashed #5abb9a; outline-offset: -6px; }
 .split-bottom { flex-direction: column !important; }
 .split-right #split-pane { width: 50%; border-left: 1px solid #333; }
 .split-bottom #split-pane { height: 50%; border-top: 1px solid #333; }
-#kuber-vkeys { display: none; position: fixed; bottom: 0; left: 0; width: 100%; background: #111; border-top: 1px solid #333; z-index: 2147483647; padding: 3px 4px; }
+#kuber-vkeys { display: none; position: fixed; bottom: 0; left: 0; width: 100%; box-sizing: border-box; overflow: hidden; background: #111; border-top: 1px solid #333; z-index: 2147483647; padding: 3px 4px; }
 @media (pointer: coarse) { html.ks-stage-open:not(.ks-app-focused) #kuber-vkeys { display: block; } }
 .vkey-row { display: flex; gap: 3px; align-items: center; height: 34px; }
 .vkey-row + .vkey-row { margin-top: 2px; }
-.kuber-vkey { flex-shrink: 0; min-width: 36px; height: 30px; background: #222; color: #ffebcd; border: none; border-radius: 5px;
-  font-family: ${SITE_FONT}; font-size: 13px; padding: 0 5px; touch-action: manipulation; user-select: none; }
+.kuber-vkey { flex: 1 1 0; min-width: 0; max-width: 52px; height: 30px; overflow: hidden; white-space: nowrap; background: #222; color: #ffebcd; border: none; border-radius: 5px;
+  font-family: ${SITE_FONT}; font-size: 13px; padding: 0 2px; touch-action: manipulation; user-select: none; }
 .kuber-vkey:active { background: #333; }
 .kuber-vkey.active { background: #5abb9a; color: #000; }
 .kuber-vkey.dictating { background: #e91e63; color: #fff; }
-.vkey-spacer { flex: 1; }
+/* Both rows share one layout (7 keys, spacer, wide key, key, 3 arrow slots), so
+   widening the same positions keeps the columns and the arrow cluster aligned */
+.vkey-row > .kuber-vkey:nth-child(-n+3), .vkey-row > .kuber-vkey:nth-last-child(4) { flex-grow: 1.6; }
+.kuber-vkey.wide { flex-grow: 2.2; max-width: 72px; }
+.vkey-spacer { flex: 0.3 1 0; min-width: 0; }
+@media (max-width: 400px) { .kuber-vkey { font-size: 11.5px; padding: 0; } .vkey-row { gap: 2px; } .vkey-spacer { flex: 0 0 2px; } }
 #split-pane { display: flex; flex-direction: column; background: #000; }
 #split-pane iframe { flex: 1; width: 100%; border: none; }
 #become-container { position: fixed; inset: 0; z-index: 2147483646; background: #000; }
