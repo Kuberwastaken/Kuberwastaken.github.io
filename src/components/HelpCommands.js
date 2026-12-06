@@ -1,53 +1,26 @@
 import React from 'react';
 
-// `help`: a short, clickable overview. The full list of system commands is one
-// click away (help --all) instead of printed every time.
+// `help`: short and clickable, in the same [command] style as the welcome screen.
 
-const link = (cmd, label = cmd, color = '#5abb9a') => (
-  <span key={cmd + label} className="command-link" data-command={cmd} style={{ color, cursor: 'pointer' }}>{label}</span>
+const cmd = (name) => (
+  <span key={name} className="command-link" data-command={name} style={{ color: '#5abb9a', cursor: 'pointer' }}>[{name}]</span>
 );
 
-const FEATURED = [
-  ['claude', 'Claude Code', '#d97757'],
-  ['codex', 'OpenAI Codex', '#7fb4ff'],
-  ['doom', 'DOOM in a tab'],
-  ['shell', 'a terminal tab'],
-  ['git clone https://github.com/Kuberwastaken/claurst', 'clone a repo', '#5abb9a', 'git clone …'],
-  ['python', 'Python'],
-];
-
-const PORTFOLIO = [
-  ['me', ['who', 'skills', 'projects', 'resume', 'blog', 'neofetch']],
-  ['contact', ['email', 'linkedin', 'twitter', 'github']],
-  ['fun', ['games', 'hackermode', 'background', 'calculator']],
-];
-
-const muted = { color: 'rgba(255,235,205,.6)' };
+const row = (names) => names.map((n, i) => <React.Fragment key={n}>{i > 0 && ' '}{cmd(n)}</React.Fragment>);
 
 const HelpCommands = () => (
-  <div style={{ margin: '20px 0', lineHeight: 1.6 }}>
-    <p style={{ margin: '0 0 10px', maxWidth: '60em' }}>
-      This terminal is also a full Unix-like computer running in your browser tab: files saved in your browser,
-      Node.js, Python, git, and 200+ commands. Nothing runs on a server.
+  <div style={{ margin: '20px 0', lineHeight: 1.7 }}>
+    <h3>About me:</h3>
+    <p>{row(['who', 'skills', 'projects', 'resume', 'blog', 'games', 'clear'])}</p>
+    <h3>Contact me:</h3>
+    <p>{row(['email', 'linkedin', 'twitter', 'github'])}</p>
+    <h3>This site is also a computer:</h3>
+    <p style={{ maxWidth: '60em' }}>
+      The terminal runs a full Unix-like OS in your browser tab: a shell with 200+ commands, a filesystem saved
+      in your browser, Node.js, Python, git, and Claude Code and Codex in their own tabs. Nothing runs on a server.
     </p>
-    <div>
-      <span style={muted}>try: </span>
-      {FEATURED.map(([cmd, desc, color, label], i) => (
-        <React.Fragment key={cmd}>
-          {i > 0 && <span style={muted}> · </span>}
-          {link(cmd, label || cmd, color)} <span style={muted}>({desc})</span>
-        </React.Fragment>
-      ))}
-    </div>
-    {PORTFOLIO.map(([group, cmds]) => (
-      <div key={group}>
-        <span style={muted}>{group}: </span>
-        {cmds.map((cmd, i) => <React.Fragment key={cmd}>{i > 0 && ', '}{link(cmd)}</React.Fragment>)}
-      </div>
-    ))}
-    <p style={{ ...muted, marginTop: 10 }}>
-      Every system command: {link('help --all')} · how one works: <span style={{ color: '#5abb9a' }}>man &lt;command&gt;</span> · Tab completes, Ctrl+C stops
-    </p>
+    <p>{row(['claude', 'codex', 'doom', 'shell', 'ls', 'python'])}</p>
+    <p style={{ color: 'rgba(255,235,205,.6)' }}>Most Unix commands work here. Try man &lt;command&gt;.</p>
   </div>
 );
 
