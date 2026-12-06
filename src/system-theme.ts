@@ -93,6 +93,9 @@ html.ks-dragging-tab, html.ks-dragging-tab * { cursor: grabbing !important; user
 .ks-tab { cursor: grab; touch-action: none; }
 .ks-tab.focused { color: #ffebcd; }
 .ks-host { position: absolute; box-sizing: border-box; padding: 8px 6px 6px 14px; background: #000; }
+/* xterm's fit counts padding on .xterm but not on the box around it */
+.ks-host:has(> .xterm) { padding: 0; }
+.ks-host > .xterm { box-sizing: border-box; padding: 8px 6px 6px 14px; }
 .ks-host > .ks-xterm-host, .ks-xterm-host { width: 100%; height: 100%; }
 .ks-parking { position: fixed; left: -10000px; top: 0; width: 960px; height: 600px; visibility: hidden; pointer-events: none; }
 .ks-host .xterm, .ks-xterm-host .xterm { height: 100%; }

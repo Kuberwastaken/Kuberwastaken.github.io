@@ -471,13 +471,15 @@ export async function bootSystem(): Promise<SystemHandle> {
     // Apps (DOOM) have their own controls: no terminal key bar over them on phones
     root.classList.toggle('ks-app-focused', tabById(focused)?.kind === 'app');
     const pageOnly = tree.kind === 'leaf' && tree.id === PAGE_TAB;
+    const tiled = tree.kind === 'split';
+    // Show or hide the tab bar and the phone key bar before measuring: both take
+    // space from the panes. The page shows through when it's one of several panes.
+    if (!light) render();
+    win.showStage(!pageOnly, contains(tree, PAGE_TAB));
     const area = win.stageRect();
     const { panes, dividers } = computeLayout(tree, area);
     lastPanes = panes;
     const pageRect = panes.get(PAGE_TAB);
-    const tiled = tree.kind === 'split';
-    // The page shows through the stage when it's one of several panes
-    win.showStage(!pageOnly, !!pageRect);
     root.classList.toggle('ks-page-tiled', !!pageRect && !pageOnly);
     root.classList.toggle('ks-tiled', tiled);
     root.classList.toggle('ks-page-focused', tiled && focused === PAGE_TAB);
@@ -510,7 +512,6 @@ export async function bootSystem(): Promise<SystemHandle> {
       },
     })));
     if (light) return;
-    render();
     win.setTitle(titleOf(focused));
     requestAnimationFrame(() => {
       for (const id of leafIds(tree)) { const t = tabById(id); if (t) fitTab(t); }
