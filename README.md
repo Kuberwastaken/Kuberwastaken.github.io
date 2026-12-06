@@ -279,7 +279,7 @@ npm run deploy
 ### **Key Dependencies**
 - **React 19.0.0** - Core framework
 - **@react-pdf-viewer** - PDF rendering for resume
-- **react-scripts 5.0.1** - Build toolchain
+- **Vite** - Build toolchain (the in-browser OS is TypeScript under `src/`)
 - **gh-pages** - Deployment automation
 
 ---
@@ -293,4 +293,7 @@ This portfolio represents the intersection of **technical expertise**, **creativ
 <div align="center">
   <p><strong>Built with ❤️ by Kuber Mehta</strong></p>
 </div>
+
+Thanks to [Shiro](https://github.com/williamsharkey/shiro) for inspiring the web OS implementation ([license](https://github.com/williamsharkey/shiro#license)).
+
 
