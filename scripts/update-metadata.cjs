@@ -907,7 +907,7 @@ function buildStaticFallbackHtml(blogPosts) {
       });
     }
     return `<article>
-        <h3>${escapeHtml(p.title)}</h3>
+        <h3><a href="/projects/${projectSlug(p.title)}/">${escapeHtml(p.title)}</a></h3>
         <p>${textToStaticHtml(p.description || '')}</p>${links.length ? `
         <p class="fb-links">[ ${links.join(' | ')} ]</p>` : ''}
       </article>`;
@@ -1074,6 +1074,202 @@ async function updateStaticFallback(blogPostsArg) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Project pages: /projects/ and /projects/<slug>/ as plain HTML in the build
+// output, so every project has a real URL search engines can index (the
+// terminal's #/projects is the same page as / to a crawler).
+// ---------------------------------------------------------------------------
+
+function projectSlug(title) {
+  return String(title)
+    .normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/['’]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+    .slice(0, 60) || 'project';
+}
+
+/** Plain-text first sentence(s) of a description, for meta descriptions. */
+function plainSummary(text, max = 158) {
+  const plain = String(text || '')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '$1')
+    .replace(/<[^>]*>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (plain.length <= max) return plain;
+  const cut = plain.slice(0, max - 1);
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), 80)).replace(/[,;:\s]+$/, '') + '…';
+}
+
+const PAGE_CSS = `
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: #ffebcd; font-family: 'Geist Mono', ui-monospace, monospace; line-height: 1.65; }
+  main { max-width: 820px; margin: 0 auto; padding: 32px 20px 72px; }
+  nav.crumbs { font-size: 0.9em; color: #8a8a8a; margin-bottom: 28px; }
+  nav.crumbs a { color: #5abb9a; text-decoration: none; }
+  h1 { color: #fff; font-size: 1.6em; margin: 0 0 12px; }
+  h1::before { content: "$ "; color: #5abb9a; }
+  h2 { color: #fff; font-size: 1.1em; margin-top: 2.4em; border-bottom: 1px solid #2a2a2a; padding-bottom: 6px; }
+  a { color: #5abb9a; }
+  .links { margin: 18px 0; display: flex; flex-wrap: wrap; gap: 10px 18px; }
+  .links a { border: 1px solid #2f4f44; border-radius: 6px; padding: 4px 10px; text-decoration: none; }
+  .cta { margin-top: 32px; padding: 14px 16px; border: 1px dashed #3a3a3a; border-radius: 8px; color: #bdbdbd; }
+  ul.list { list-style: none; padding: 0; }
+  ul.list li { margin: 0 0 18px; }
+  ul.list li a.t { font-weight: 700; text-decoration: none; }
+  ul.list li p { margin: 2px 0 0; color: #cfc6b6; }
+  .muted { color: #8a8a8a; }
+`;
+
+function pageShell({ title, description, canonical, jsonLd, body }) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(title)}</title>
+  <meta name="description" content="${escapeHtml(description)}">
+  <meta name="author" content="Kuber Mehta">
+  <link rel="canonical" href="${canonical}">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="kuber.studio">
+  <meta property="og:title" content="${escapeHtml(title)}">
+  <meta property="og:description" content="${escapeHtml(description)}">
+  <meta property="og:url" content="${canonical}">
+  <meta property="og:image" content="https://kuber.studio/embed-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@kuberwastaken">
+  <meta name="twitter:creator" content="@kuberwastaken">
+  <meta name="twitter:title" content="${escapeHtml(title)}">
+  <meta name="twitter:description" content="${escapeHtml(description)}">
+  <meta name="twitter:image" content="https://kuber.studio/embed-image.png">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="preload" href="/fonts/GeistMono.woff2" as="font" type="font/woff2" crossorigin>
+  <style>@font-face { font-family: 'Geist Mono'; src: url('/fonts/GeistMono.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }${PAGE_CSS}</style>
+  <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+</head>
+<body>
+<main>
+${body}
+</main>
+</body>
+</html>
+`;
+}
+
+function projectLinks(p) {
+  const links = [];
+  if (p.website) links.push(`<a href="${escapeHtml(p.website)}" rel="noopener">Visit the site</a>`);
+  if (p.github) links.push(`<a href="${escapeHtml(p.github)}" rel="noopener">Source on GitHub</a>`);
+  const extras = p.extra ? (Array.isArray(p.extra) ? p.extra : [p.extra]) : [];
+  extras.forEach(extra => {
+    const url = typeof extra === 'string' ? extra : (extra && (extra.href || extra.url));
+    if (!url) return;
+    const label = url.includes('news.ycombinator.com') ? 'Hacker News thread'
+      : url.includes('x.com') || url.includes('twitter.com') ? 'Post on X'
+      : url.includes('linkedin.com') ? 'Post on LinkedIn'
+      : url.includes('kuber.studio/blog') ? 'Blog post'
+      : url.includes('youtube.com') || url.includes('youtu.be') ? 'Video'
+      : 'More';
+    links.push(`<a href="${escapeHtml(url)}" rel="noopener">${label}</a>`);
+  });
+  return links;
+}
+
+function updateProjectPages() {
+  const buildDir = path.join(__dirname, '../build');
+  if (!fs.existsSync(path.join(buildDir, 'index.html'))) return; // only after `vite build`
+  const outDir = path.join(buildDir, 'projects');
+  fs.rmSync(outDir, { recursive: true, force: true });
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const person = { '@id': 'https://kuber.studio/#person' };
+  const projects = projectsData.map(p => ({ ...p, slug: projectSlug(p.title) }));
+
+  projects.forEach((p, i) => {
+    const url = `https://kuber.studio/projects/${p.slug}/`;
+    const summary = plainSummary(p.description);
+    const next = projects[(i + 1) % projects.length];
+    const prev = projects[(i - 1 + projects.length) % projects.length];
+    const jsonLd = {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': p.github ? 'SoftwareSourceCode' : 'CreativeWork',
+          '@id': `${url}#project`,
+          name: p.title,
+          description: plainSummary(p.description, 500),
+          url,
+          ...(p.website ? { sameAs: [p.website] } : {}),
+          ...(p.github ? { codeRepository: p.github } : {}),
+          author: person,
+          creator: person,
+        },
+        {
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Kuber Mehta', item: 'https://kuber.studio/' },
+            { '@type': 'ListItem', position: 2, name: 'Projects', item: 'https://kuber.studio/projects/' },
+            { '@type': 'ListItem', position: 3, name: p.title, item: url },
+          ],
+        },
+      ],
+    };
+    const body = `  <nav class="crumbs"><a href="/">kuber.studio</a> / <a href="/projects/">projects</a> / ${escapeHtml(p.title)}</nav>
+  <h1>${escapeHtml(p.title)}</h1>
+  <p class="muted">A project by <a href="/">Kuber Mehta</a>${p.archived ? ' (archived)' : ''}.</p>
+  <p>${textToStaticHtml(p.description || '')}</p>
+  ${projectLinks(p).length ? `<div class="links">${projectLinks(p).join('\n    ')}</div>` : ''}
+  <p class="cta">This page is the plain version. On <a href="/#/projects">kuber.studio</a> every project lives in an
+  interactive terminal (type <code>projects</code>), which is also a full computer in your browser.</p>
+  <h2>More projects</h2>
+  <p><a href="/projects/${prev.slug}/">← ${escapeHtml(prev.title)}</a> · <a href="/projects/">all projects</a> · <a href="/projects/${next.slug}/">${escapeHtml(next.title)} →</a></p>`;
+    fs.mkdirSync(path.join(outDir, p.slug), { recursive: true });
+    fs.writeFileSync(path.join(outDir, p.slug, 'index.html'), pageShell({
+      title: `${p.title} — Kuber Mehta`,
+      description: summary,
+      canonical: url,
+      jsonLd,
+      body,
+    }));
+  });
+
+  const listUrl = 'https://kuber.studio/projects/';
+  const active = projects.filter(p => !p.archived);
+  const archived = projects.filter(p => p.archived);
+  const item = p => `    <li><a class="t" href="/projects/${p.slug}/">${escapeHtml(p.title)}</a><p>${escapeHtml(plainSummary(p.description, 180))}</p></li>`;
+  const listBody = `  <nav class="crumbs"><a href="/">kuber.studio</a> / projects</nav>
+  <h1>Projects by Kuber Mehta</h1>
+  <p>${active.length} projects, from coding agents and AI research to hardware hacks and games. Each one has its own page below;
+  the <a href="/#/projects">interactive version</a> lives in the terminal on kuber.studio.</p>
+  <ul class="list">
+${active.map(item).join('\n')}
+  </ul>${archived.length ? `
+  <h2>Archive</h2>
+  <ul class="list">
+${archived.map(item).join('\n')}
+  </ul>` : ''}`;
+  fs.writeFileSync(path.join(outDir, 'index.html'), pageShell({
+    title: 'Projects — Kuber Mehta',
+    description: plainSummary(`${active.length} projects by Kuber Mehta: ${active.slice(0, 6).map(p => p.title).join(', ')} and more.`),
+    canonical: listUrl,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: 'Projects by Kuber Mehta',
+      url: listUrl,
+      author: person,
+      mainEntity: {
+        '@type': 'ItemList',
+        itemListElement: projects.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `https://kuber.studio/projects/${p.slug}/`, name: p.title })),
+      },
+    },
+    body: listBody,
+  }));
+  console.log(`✅ Wrote ${projects.length} project pages + /projects/ index`);
+}
+
 function updateSitemap() {
   const currentDate = new Date().toISOString().split('T')[0];
   const baseUrl = 'https://kuber.studio';
@@ -1200,6 +1396,7 @@ async function main() {
     updateProfileMd();
     updateSitemap();
     await updateStaticFallback(blogPosts);
+    updateProjectPages();
     console.log('✅ All metadata files updated successfully!');
   } catch (error) {
     console.error('❌ Error updating metadata files:', error);
