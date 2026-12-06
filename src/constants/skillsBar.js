@@ -4,7 +4,7 @@ const generateSkillsHTML = () => {
   const categories = Object.entries(profileData.skills).map(([category, skills]) => `
     <div class="skill-row">
       <span class="skill-cat">${category.toLowerCase()}</span>
-      <span class="skill-items">${skills.map(skill => `<span class="skill-item" data-tooltip="${skill.desc}">${skill.name}</span>`).join('<span class="skill-sep">·</span>')}</span>
+      <span class="skill-items">${skills.map(skill => `<span class="skill-item" data-tooltip="${skill.desc}">${skill.name}</span>`).join(' <span class="skill-sep">·</span> ')}</span>
     </div>
   `).join('');
 
@@ -67,7 +67,7 @@ const generateSkillsHTML = () => {
 
 .skill-sep {
   color: rgba(86, 180, 148, 0.35);
-  padding: 0 8px;
+  padding: 0 4px;
 }
 
 /* Tooltip */
