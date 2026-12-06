@@ -5,6 +5,8 @@ Newest entries first.
 
 ## 2026-12-06
 
+- Mobile projects view rebuilt: the one-at-a-time carousel is gone. Projects are now a browsable index where each row expands in place with preview, description and links; archived projects sit greyed at the end under an archive label.
+
 - Skills refreshed and the view simplified into a terminal-style listing ($ ls ~/skills, category per line): added Lean, Three.js, Transformers.js, ONNX, WebGPU, Docker, Cloudflare, GitHub Actions and Quartz.
 
 - MiniLMs, What's in a LinkedIn Name?, NoGreeting and Scorpius now sit on one equal-height row at the bottom of the projects grid; MiniLMs and Scorpius descriptions shortened. Archive grey lightened (grayscale 0.8, opacity 0.78) for legibility. Removed the miscellaneous command (its utility commands still work).

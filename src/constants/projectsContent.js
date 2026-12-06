@@ -102,114 +102,158 @@ const badgeLinks = (project) => {
   ));
 };
 
-const MobileProjectsCarousel = () => {
-  const [current, setCurrent] = useState(0);
-  const total = carouselProjects.length;
-  const goLeft = () => setCurrent((prev) => (prev === 0 ? total - 1 : prev - 1));
-  const goRight = () => setCurrent((prev) => (prev === total - 1 ? 0 : prev + 1));
-  const project = carouselProjects[current];  // Faux webpage image logic for mobile
-  const fauxWebImage =
-    project.mobilePreviewImg ? project.mobilePreviewImg :
+const mobileImageFor = (project) => (
+  project.mobilePreviewImg ? project.mobilePreviewImg :
     project.title === 'Claurst' ? JSDELIVR_BASE + 'kuberwastaken-claurst-site.jpg' :
       project.title === 'Reference' ? JSDELIVR_BASE + 'kuberwastaken-reference.png' :
-      project.title === 'ClawX' ? JSDELIVR_BASE + 'kuberwastaken-clawx.png' :
-      project.title === 'Litmus' ? JSDELIVR_BASE + 'kuberwastaken-litmus.png' :
-        project.title === 'PicoGPT' ? JSDELIVR_BASE + 'kuberwastaken-picogpt.png' :
-        project.title === 'Silverilla' ? JSDELIVR_BASE + 'kuberwastaken-silverilla.png' :
-          project.title === 'DOOMme' ? JSDELIVR_BASE + 'kuberwastaken-doomme.gif' :
-            project.title === 'GitHub View Counter' ? JSDELIVR_BASE + 'kuberwastaken-counter.png' :
-              project.title === 'ThisWebsiteIsNotOnline' ? JSDELIVR_BASE + 'kuberwastaken-twino.png' :
-                project.title === 'ORCUS' ? JSDELIVR_BASE + 'kuberwastaken-orcus.png' :
-                  project.title === 'Free Deep Research' ? JSDELIVR_BASE + 'kuberwastaken-freedeepresearch.png' :
-                    project.title === 'Books Re-imagined' ? JSDELIVR_BASE + 'kuberwastaken-booksreimagined.png' :
-                      project.title === 'PolyThink' ? JSDELIVR_BASE + 'kuberwastaken-polythink.png' :
-                        project.title === 'MiniLMs' ? JSDELIVR_BASE + 'kuberwastaken-minilms.png' :
-                          project.title === 'TREAT' ? JSDELIVR_BASE + 'kuberwastaken-treat.png' :
-                            project.title === 'Engram' ? JSDELIVR_BASE + 'kuberwastaken-engram.png' :
-                              project.title === 'LifeMap' ? JSDELIVR_BASE + 'kuberwastaken-lifemap.jpg' :
-                                project.title === 'SecondYou' ? JSDELIVR_BASE + 'kuberwastaken-secondyou.png' :
-                                  project.title === 'PrayGo' ? JSDELIVR_BASE + 'kuberwastaken-praygo.png' :
-                                    project.title === 'CottagOS' ? JSDELIVR_BASE + 'kuberwastaken-cottagos.png' :
-                                      project.title === 'MEOW' ? JSDELIVR_BASE + 'kuberwastaken-meow.png' :
-                                        project.title === 'Strongy' ? JSDELIVR_BASE + 'kuberwastaken-strongy.png' :
-                                          project.title === 'Sweeta' ? JSDELIVR_BASE + 'kuberwastaken-sweeta.png' :
-                                            project.title === 'Spica' ? JSDELIVR_BASE + 'kuberwastaken-spica.png' :
-                                            null;
-  return (
-    <div className="mobile-projects-carousel" style={{ maxWidth: 420, margin: '0 auto', padding: '16px 0' }}>
-      <div
-        className="mobile-project-card"
-        style={{
-          background: 'linear-gradient(135deg, rgba(30,30,30,0.95) 60%, rgba(90,187,154,0.10) 100%)',
-          borderRadius: 18,
-          marginBottom: 24,
-          boxShadow: '0 8px 32px 0 rgba(31,38,135,0.18)',
-          padding: '24px 12px',
-          color: '#ffebcd',
-          fontFamily: "'Geist Mono', monospace",
-          border: '1.5px solid rgba(90,187,154,0.13)',
-          ...(project.archived ? { filter: 'grayscale(0.8)', opacity: 0.8 } : {}),
-          position: 'relative',
-          minHeight: 420,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-        }}
-      >
-        {/* Faux webpage, preview, or gif */}
-        <div style={{ width: '100%', marginBottom: 16, borderRadius: 12, overflow: 'hidden', background: '#181818', height: project.previewAspect ? 'auto' : 200, aspectRatio: project.previewAspect || undefined, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          {fauxWebImage ? (
-            <div style={{ width: '100%', height: project.previewAspect ? 'auto' : '100%', overflowY: project.previewAspect ? 'visible' : 'auto', background: '#fff', borderRadius: 6 }}>
-              <img
-                src={fauxWebImage}
-                alt={project.title + ' faux webpage'}
-                style={{ width: '100%', minHeight: project.previewAspect ? 0 : '100%', objectFit: 'cover', display: 'block' }}
-              />
-            </div>
-          ) : project.title === 'FLM (Fly Language Model)' ? (
-            <iframe
-              src={project.embed}
-              title="FLM (Fly Language Model) preview"
-              loading="lazy"
-              sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-              style={{ width: '100%', height: '100%', border: 'none', borderRadius: 12, background: '#181818' }}
+        project.title === 'ClawX' ? JSDELIVR_BASE + 'kuberwastaken-clawx.png' :
+          project.title === 'Litmus' ? JSDELIVR_BASE + 'kuberwastaken-litmus.png' :
+            project.title === 'PicoGPT' ? JSDELIVR_BASE + 'kuberwastaken-picogpt.png' :
+              project.title === 'Silverilla' ? JSDELIVR_BASE + 'kuberwastaken-silverilla.png' :
+                project.title === 'DOOMme' ? JSDELIVR_BASE + 'kuberwastaken-doomme.gif' :
+                  project.title === 'GitHub View Counter' ? JSDELIVR_BASE + 'kuberwastaken-counter.png' :
+                    project.title === 'ThisWebsiteIsNotOnline' ? JSDELIVR_BASE + 'kuberwastaken-twino.png' :
+                      project.title === 'ORCUS' ? JSDELIVR_BASE + 'kuberwastaken-orcus.png' :
+                        project.title === 'Free Deep Research' ? JSDELIVR_BASE + 'kuberwastaken-freedeepresearch.png' :
+                          project.title === 'Books Re-imagined' ? JSDELIVR_BASE + 'kuberwastaken-booksreimagined.png' :
+                            project.title === 'PolyThink' ? JSDELIVR_BASE + 'kuberwastaken-polythink.png' :
+                              project.title === 'MiniLMs' ? JSDELIVR_BASE + 'kuberwastaken-minilms.png' :
+                                project.title === 'TREAT' ? JSDELIVR_BASE + 'kuberwastaken-treat.png' :
+                                  project.title === 'Engram' ? JSDELIVR_BASE + 'kuberwastaken-engram.png' :
+                                    project.title === 'LifeMap' ? JSDELIVR_BASE + 'kuberwastaken-lifemap.jpg' :
+                                      project.title === 'SecondYou' ? JSDELIVR_BASE + 'kuberwastaken-secondyou.png' :
+                                        project.title === 'PrayGo' ? JSDELIVR_BASE + 'kuberwastaken-praygo.png' :
+                                          project.title === 'CottagOS' ? JSDELIVR_BASE + 'kuberwastaken-cottagos.png' :
+                                            project.title === 'MEOW' ? JSDELIVR_BASE + 'kuberwastaken-meow.png' :
+                                              project.title === 'Strongy' ? JSDELIVR_BASE + 'kuberwastaken-strongy.png' :
+                                                project.title === 'Sweeta' ? JSDELIVR_BASE + 'kuberwastaken-sweeta.png' :
+                                                  project.title === 'Spica' ? JSDELIVR_BASE + 'kuberwastaken-spica.png' :
+                                                  null
+);
+
+// Mobile: one browsable index, rows expand in place (no carousel)
+const MobileProjectsCarousel = () => {
+  const [openTitle, setOpenTitle] = useState(null);
+
+  const renderRow = (project) => {
+    const open = openTitle === project.title;
+    const img = mobileImageFor(project);
+    return (
+      <div key={project.title} className={'mpl-row' + (project.archived ? ' mpl-archived' : '')}>
+        <button
+          className="mpl-head"
+          onClick={() => setOpenTitle(open ? null : project.title)}
+          aria-expanded={open}
+        >
+          <span className="mpl-title">{project.title}</span>
+          <span className="mpl-caret">{open ? '-' : '+'}</span>
+        </button>
+        {open && (
+          <div className="mpl-body">
+            {img && (
+              <div className="mpl-imgwrap">
+                <img src={img} alt={project.title + ' preview'} loading="lazy" />
+              </div>
+            )}
+            <div
+              className="mpl-desc"
+              dangerouslySetInnerHTML={{ __html: formatDescriptionToHtml(project.description) }}
             />
-          ) : (project.previewImg || (project.title === 'Backdooms' && 'https://cdn.jsdelivr.net/gh/kuberwastaken/backdooms/public/Gameplay-GIF.gif')) ? (
-            <div style={{ width: '100%', height: project.previewAspect ? 'auto' : '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: project.title === 'HN-Digest' ? '#000' : project.title === 'Autonomous Counterexample Discovery with Agentic Loops' ? '#fff' : 'transparent' }}>
-              <img
-                src={project.previewImg?.startsWith('/images/') ? JSDELIVR_BASE + project.previewImg.replace('/images/', '') : (project.previewImg || (project.title === 'Backdooms' ? 'https://cdn.jsdelivr.net/gh/kuberwastaken/backdooms/public/Gameplay-GIF.gif' : ''))}
-                alt={project.title + ' preview'}
-                style={{ width: '100%', height: project.previewAspect ? 'auto' : '100%', objectFit: (project.title === 'HN-Digest' || project.title === 'Autonomous Counterexample Discovery with Agentic Loops') ? 'contain' : 'cover', objectPosition: project.title === 'Megaphone' ? 'top' : 'center', display: 'block', borderRadius: 12 }}
-              />
-            </div>
-          ) : null}
-        </div>
-        {/* Title */}
-        <div style={{ fontWeight: 700, fontSize: '1.18em', color: '#5abb9a', marginBottom: 10, textAlign: 'center' }}>{project.title}</div>
-        {/* Description */}
-        <div
-          style={{ fontSize: '1em', marginBottom: 16, textAlign: 'center', lineHeight: 1.5 }}
-          dangerouslySetInnerHTML={{ __html: formatDescriptionToHtml(project.description) }}
-        />
-        {/* Badges */}
-        <div style={{ display: 'flex', flexDirection: 'row', justifyContent: 'center', gap: 10, marginBottom: 8 }}>
-          {badgeLinks(project)}
-        </div>
-        {/* Navigation buttons */}
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 32, marginTop: 10 }}>
-          <button onClick={goLeft} style={{ background: '#111', color: '#5abb9a', border: '1.5px solid #333', borderRadius: 6, fontFamily: "'Geist Mono', monospace", fontSize: 22, width: 44, height: 44, cursor: 'pointer', boxShadow: '0 1px 4px #0002' }}>&lt;</button>
-          <button onClick={goRight} style={{ background: '#111', color: '#5abb9a', border: '1.5px solid #333', borderRadius: 6, fontFamily: "'Geist Mono', monospace", fontSize: 22, width: 44, height: 44, cursor: 'pointer', boxShadow: '0 1px 4px #0002' }}>&gt;</button>
-        </div>
-        {/* Card index indicator */}
-        <div style={{ marginTop: 8, fontSize: '0.92em', color: '#5abb9a', textAlign: 'center' }}>{current + 1} / {total}</div>
+            <div className="mpl-badges">{badgeLinks(project)}</div>
+          </div>
+        )}
       </div>
+    );
+  };
+
+  return (
+    <div className="mobile-projects-list">
+      {projects.map(renderRow)}
+      {archivedProjects.length > 0 && (
+        <>
+          <div className="mpl-archive-label">archive</div>
+          {archivedProjects.map(renderRow)}
+        </>
+      )}
       <style>{`
         @media (max-width: 700px) {
-          .mobile-projects-carousel { display: block; }
+          .mobile-projects-list { display: block; }
           .project-masonry-card, .projects-grid { display: none !important; }
         }
         @media (min-width: 701px) {
-          .mobile-projects-carousel { display: none !important; }
+          .mobile-projects-list { display: none !important; }
+        }
+        .mobile-projects-list {
+          font-family: 'Geist Mono', monospace;
+          max-width: 480px;
+          margin: 0 auto;
+          padding: 8px 0 16px;
+          color: #ffebcd;
+        }
+        .mpl-row {
+          border-bottom: 1px solid rgba(90,187,154,0.16);
+        }
+        .mpl-head {
+          display: flex;
+          align-items: baseline;
+          justify-content: space-between;
+          gap: 12px;
+          width: 100%;
+          padding: 13px 4px;
+          background: none;
+          border: none;
+          cursor: pointer;
+          text-align: left;
+          font-family: inherit;
+        }
+        .mpl-title {
+          color: #5abb9a;
+          font-weight: 700;
+          font-size: 1.02em;
+          line-height: 1.35;
+        }
+        .mpl-caret {
+          color: rgba(90,187,154,0.55);
+          font-size: 1.05em;
+          flex-shrink: 0;
+        }
+        .mpl-body {
+          padding: 2px 4px 16px;
+        }
+        .mpl-imgwrap {
+          border-radius: 10px;
+          overflow: hidden;
+          background: #181818;
+          margin-bottom: 12px;
+        }
+        .mpl-imgwrap img {
+          width: 100%;
+          display: block;
+          max-height: 240px;
+          object-fit: cover;
+        }
+        .mpl-desc {
+          font-size: 0.95em;
+          line-height: 1.55;
+          margin-bottom: 12px;
+        }
+        .mpl-badges {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        .mpl-badges a { margin: 0 !important; }
+        .mpl-badges img { height: 26px; border-radius: 5px; }
+        .mpl-archive-label {
+          color: rgba(90,187,154,0.65);
+          font-size: 0.88em;
+          font-weight: 700;
+          letter-spacing: 0.08em;
+          padding: 18px 4px 6px;
+        }
+        .mpl-archived {
+          filter: grayscale(0.8);
+          opacity: 0.78;
         }
       `}</style>
     </div>
