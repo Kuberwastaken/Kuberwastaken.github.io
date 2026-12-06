@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Weekly rebuild: keeps generated metadata current (age from birthDate,
+  # blog index, sitemap dates) even in weeks with no pushes
+  schedule:
+    - cron: '30 3 * * 1'
 
 permissions:
   contents: write

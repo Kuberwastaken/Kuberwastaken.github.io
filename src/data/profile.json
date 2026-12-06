@@ -4,6 +4,19 @@
   "known_for": "Creator of Claurst (Claude Code ported to Rust — 7k stars in its first week, 10k+ now), Backdooms (DOOM in a QR code) and 50+ shipped projects. Writes MindDump (50-100k monthly readers).",
   "birthDate": "2006-11-09",
   "location": "New Delhi, India",
+  "seo": {
+    "_note": "Search/social copy for kuber.studio. Generated into index.html by scripts/update-metadata.cjs; {age} comes from birthDate.",
+    "title": "Kuber Mehta — AI engineer at Razorpay, creator of Claurst",
+    "description": "Kuber Mehta, {age}, builds AI agents at Razorpay, including Hive, its A2A system. Creator of Claurst (10k+ GitHub stars) and 50+ projects, all in a live terminal.",
+    "og_title": "Kuber Mehta — I build (& break) things",
+    "og_description": "{age}-year-old AI engineer in Razorpay's founders' office. Built Hive (Razorpay's A2A system for teams' agents), Claurst (Claude Code rebuilt in Rust, 10k+ stars), a macOS driver HP never wrote (3.9M views) and 50+ more. The site is a terminal that runs Claude Code, Codex and DOOM.",
+    "image_alt": "kuber.studio — Kuber Mehta's terminal website",
+    "job_title": "AI Engineer",
+    "employer": { "name": "Razorpay", "url": "https://razorpay.com/" },
+    "person_description": "{age}-year-old AI engineer from New Delhi in Razorpay's founders' office, where he built Hive, Razorpay's agent-to-agent (A2A) system, and works on the Vulcan foundation model. Creator of Claurst (a clean-room Rust rebuild of Claude Code, 10k+ GitHub stars), the macOS driver HP never wrote (3.9M views, #1 on X trending), Backdooms (DOOM in a QR code, cited in a research paper) and 50+ shipped projects. 19 PRs merged into Google DeepMind's formal-conjectures, including disproofs of graph theory conjectures. One of the most active developers on GitHub in India. Studies Computer Science at BITS Pilani and writes MindDump.",
+    "knows_about": ["Artificial intelligence", "AI agents", "Agent-to-agent systems", "Large language models", "Coding agents", "Rust", "TypeScript", "Python", "Machine learning", "Formal verification", "Lean", "WebAssembly", "Reverse engineering"],
+    "same_as_extra": ["https://kuber.studio/blog/", "https://grokipedia.com/page/Kuber_Mehta"]
+  },
   "email": "kuberhob@gmail.com",
   "socials": {
     "github": "https://github.com/Kuberwastaken",

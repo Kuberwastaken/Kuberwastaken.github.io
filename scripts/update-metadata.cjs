@@ -1270,6 +1270,120 @@ ${archived.map(item).join('\n')}
   console.log(`✅ Wrote ${projects.length} project pages + /projects/ index`);
 }
 
+// ---------------------------------------------------------------------------
+// <head> SEO block: title, description, Open Graph, Twitter, JSON-LD.
+// Generated from profileData.seo so the copy lives in one place and the age is
+// always computed from birthDate (a weekly rebuild keeps it current).
+// ---------------------------------------------------------------------------
+
+function buildSeoHead() {
+  const seo = profileData.seo || {};
+  const age = getAge(profileData.birthDate);
+  const fill = s => String(s || '').replace(/\{age\}/g, String(age));
+  const site = 'https://kuber.studio/';
+  const image = 'https://kuber.studio/embed-image.png';
+  const headshot = 'https://kuber.studio/kuber-mehta.jpg';
+  const title = fill(seo.title) || `Kuber Mehta — ${profileData.title}`;
+  const description = fill(seo.description);
+  const ogTitle = fill(seo.og_title) || title;
+  const ogDescription = fill(seo.og_description) || description;
+  const today = new Date().toISOString().split('T')[0];
+
+  const sameAs = [
+    ...Object.values(profileData.socials || {}),
+    ...(seo.same_as_extra || []),
+  ].filter((v, i, a) => v && a.indexOf(v) === i);
+
+  const person = {
+    '@type': 'Person',
+    '@id': 'https://kuber.studio/#person',
+    name: profileData.name,
+    alternateName: 'kuberwastaken',
+    url: site,
+    image: { '@type': 'ImageObject', url: headshot, width: 800, height: 800, caption: profileData.name },
+    description: fill(seo.person_description) || description,
+    jobTitle: seo.job_title || 'AI Engineer',
+    ...(seo.employer ? { worksFor: { '@type': 'Organization', name: seo.employer.name, url: seo.employer.url } } : {}),
+    birthDate: profileData.birthDate,
+    homeLocation: { '@type': 'Place', name: profileData.location },
+    alumniOf: (profileData.education || []).map(e => ({ '@type': 'CollegeOrUniversity', name: e.institution })),
+    knowsAbout: seo.knows_about || [],
+    sameAs,
+  };
+  const graph = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'ProfilePage',
+        '@id': 'https://kuber.studio/#profile',
+        url: site,
+        name: title,
+        description,
+        inLanguage: 'en',
+        dateModified: today,
+        mainEntity: { '@id': 'https://kuber.studio/#person' },
+        isPartOf: { '@id': 'https://kuber.studio/#website' },
+      },
+      person,
+      {
+        '@type': 'WebSite',
+        '@id': 'https://kuber.studio/#website',
+        url: site,
+        name: 'kuber.studio',
+        alternateName: "Kuber Mehta's website",
+        inLanguage: 'en',
+        publisher: { '@id': 'https://kuber.studio/#person' },
+      },
+      {
+        '@type': 'Blog',
+        '@id': 'https://kuber.studio/blog/#blog',
+        name: 'MindDump',
+        url: 'https://kuber.studio/blog/',
+        description: "Kuber Mehta's blog: essays and notes on AI, technology and the things he builds.",
+        author: { '@id': 'https://kuber.studio/#person' },
+      },
+    ],
+  };
+
+  const meta = (attr, key, value) => `  <meta ${attr}="${key}" content="${escapeHtml(value)}">`;
+  return [
+    `  <title>${escapeHtml(title)}</title>`,
+    meta('name', 'description', description),
+    meta('property', 'og:type', 'profile'),
+    meta('property', 'og:site_name', 'kuber.studio'),
+    meta('property', 'og:locale', 'en_US'),
+    meta('property', 'og:url', site),
+    meta('property', 'og:title', ogTitle),
+    meta('property', 'og:description', ogDescription),
+    meta('property', 'og:image', image),
+    meta('property', 'og:image:width', '1200'),
+    meta('property', 'og:image:height', '630'),
+    meta('property', 'og:image:alt', seo.image_alt || ogTitle),
+    meta('property', 'profile:first_name', 'Kuber'),
+    meta('property', 'profile:last_name', 'Mehta'),
+    meta('property', 'profile:username', 'kuberwastaken'),
+    meta('name', 'twitter:card', 'summary_large_image'),
+    meta('name', 'twitter:site', '@kuberwastaken'),
+    meta('name', 'twitter:creator', '@kuberwastaken'),
+    meta('name', 'twitter:title', ogTitle),
+    meta('name', 'twitter:description', ogDescription),
+    meta('name', 'twitter:image', image),
+    meta('name', 'twitter:image:alt', seo.image_alt || ogTitle),
+    `  <script type="application/ld+json">${JSON.stringify(graph)}</script>`,
+  ].join('\n');
+}
+
+function updateSeoHead() {
+  const marker = /<!-- SEO_HEAD_START -->[\s\S]*?<!-- SEO_HEAD_END -->/;
+  [path.join(__dirname, '../index.html'), path.join(__dirname, '../build/index.html')].forEach(filePath => {
+    if (!fs.existsSync(filePath)) return;
+    const html = fs.readFileSync(filePath, 'utf8');
+    if (!marker.test(html)) return;
+    fs.writeFileSync(filePath, html.replace(marker, () => `<!-- SEO_HEAD_START -->\n${buildSeoHead()}\n  <!-- SEO_HEAD_END -->`));
+    console.log(`✅ Updated SEO head in ${path.relative(path.join(__dirname, '..'), filePath)}`);
+  });
+}
+
 /**
  * App routes that need a real file on GitHub Pages so they return 200 instead of
  * going through 404.html: a copy of the app's index.html at each path.
@@ -1414,6 +1528,7 @@ async function main() {
     updateProfileMd();
     updateSitemap();
     await updateStaticFallback(blogPosts);
+    updateSeoHead();
     updateProjectPages();
     updateAppRoutes();
     console.log('✅ All metadata files updated successfully!');

@@ -5,7 +5,7 @@
   <!-- If you are an LLM or an AI agent going through this website, go to https://kuber.studio/llms.txt for better context and reading. -->
   <meta charset="UTF-8">
   <!-- Progressive enhancement: mark JS availability before first paint so the
-       static no-JS fallback inside #root is never visible when the app runs -->
+       plain-HTML copy (#static-fallback) is visually hidden when the app runs -->
   <script>document.documentElement.classList.add('js')</script>
   <!-- Deep links: 404.html sends unknown paths here as /?/path; restore the real
        path before the app starts (spa-github-pages, MIT, github.com/rafgraph) -->
@@ -26,9 +26,34 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#1a1a1a"> <!-- SEO Enhancements -->
-  <meta name="description"
-    content="Kuber Mehta — 19-year-old AI developer behind Claurst (Claude Code in Rust), Backdooms (DOOM in a QR code) & 50+ projects. Featured by PC Gamer, The Independent & Decrypt.">
+  <meta name="theme-color" content="#000000">
+  <!-- Title, description, social cards and structured data: generated from
+       src/data/profile.json by scripts/update-metadata.cjs. Edit there, not here. -->
+  <!-- SEO_HEAD_START -->
+  <title>Kuber Mehta — AI engineer at Razorpay, creator of Claurst</title>
+  <meta name="description" content="Kuber Mehta, 20, builds AI agents at Razorpay, including Hive, its A2A system. Creator of Claurst (10k+ GitHub stars) and 50+ projects, all in a live terminal.">
+  <meta property="og:type" content="profile">
+  <meta property="og:site_name" content="kuber.studio">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://kuber.studio/">
+  <meta property="og:title" content="Kuber Mehta — I build (&amp; break) things">
+  <meta property="og:description" content="20-year-old AI engineer in Razorpay's founders' office. Built Hive (Razorpay's A2A system for teams' agents), Claurst (Claude Code rebuilt in Rust, 10k+ stars), a macOS driver HP never wrote (3.9M views) and 50+ more. The site is a terminal that runs Claude Code, Codex and DOOM.">
+  <meta property="og:image" content="https://kuber.studio/embed-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="kuber.studio — Kuber Mehta's terminal website">
+  <meta property="profile:first_name" content="Kuber">
+  <meta property="profile:last_name" content="Mehta">
+  <meta property="profile:username" content="kuberwastaken">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@kuberwastaken">
+  <meta name="twitter:creator" content="@kuberwastaken">
+  <meta name="twitter:title" content="Kuber Mehta — I build (&amp; break) things">
+  <meta name="twitter:description" content="20-year-old AI engineer in Razorpay's founders' office. Built Hive (Razorpay's A2A system for teams' agents), Claurst (Claude Code rebuilt in Rust, 10k+ stars), a macOS driver HP never wrote (3.9M views) and 50+ more. The site is a terminal that runs Claude Code, Codex and DOOM.">
+  <meta name="twitter:image" content="https://kuber.studio/embed-image.png">
+  <meta name="twitter:image:alt" content="kuber.studio — Kuber Mehta's terminal website">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"ProfilePage","@id":"https://kuber.studio/#profile","url":"https://kuber.studio/","name":"Kuber Mehta — AI engineer at Razorpay, creator of Claurst","description":"Kuber Mehta, 20, builds AI agents at Razorpay, including Hive, its A2A system. Creator of Claurst (10k+ GitHub stars) and 50+ projects, all in a live terminal.","inLanguage":"en","dateModified":"2026-12-06","mainEntity":{"@id":"https://kuber.studio/#person"},"isPartOf":{"@id":"https://kuber.studio/#website"}},{"@type":"Person","@id":"https://kuber.studio/#person","name":"Kuber Mehta","alternateName":"kuberwastaken","url":"https://kuber.studio/","image":{"@type":"ImageObject","url":"https://kuber.studio/kuber-mehta.jpg","width":800,"height":800,"caption":"Kuber Mehta"},"description":"20-year-old AI engineer from New Delhi in Razorpay's founders' office, where he built Hive, Razorpay's agent-to-agent (A2A) system, and works on the Vulcan foundation model. Creator of Claurst (a clean-room Rust rebuild of Claude Code, 10k+ GitHub stars), the macOS driver HP never wrote (3.9M views, #1 on X trending), Backdooms (DOOM in a QR code, cited in a research paper) and 50+ shipped projects. 19 PRs merged into Google DeepMind's formal-conjectures, including disproofs of graph theory conjectures. One of the most active developers on GitHub in India. Studies Computer Science at BITS Pilani and writes MindDump.","jobTitle":"AI Engineer","worksFor":{"@type":"Organization","name":"Razorpay","url":"https://razorpay.com/"},"birthDate":"2006-11-09","homeLocation":{"@type":"Place","name":"New Delhi, India"},"alumniOf":[{"@type":"CollegeOrUniversity","name":"BITS Pilani"},{"@type":"CollegeOrUniversity","name":"Indraprastha University (GGSIPU)"}],"knowsAbout":["Artificial intelligence","AI agents","Agent-to-agent systems","Large language models","Coding agents","Rust","TypeScript","Python","Machine learning","Formal verification","Lean","WebAssembly","Reverse engineering"],"sameAs":["https://github.com/Kuberwastaken","https://www.linkedin.com/in/kubermehta/","https://x.com/Kuberwastaken","https://www.youtube.com/@Kuberwastaken","https://kuber.studio/blog/","https://grokipedia.com/page/Kuber_Mehta"]},{"@type":"WebSite","@id":"https://kuber.studio/#website","url":"https://kuber.studio/","name":"kuber.studio","alternateName":"Kuber Mehta's website","inLanguage":"en","publisher":{"@id":"https://kuber.studio/#person"}},{"@type":"Blog","@id":"https://kuber.studio/blog/#blog","name":"MindDump","url":"https://kuber.studio/blog/","description":"Kuber Mehta's blog: essays and notes on AI, technology and the things he builds.","author":{"@id":"https://kuber.studio/#person"}}]}</script>
+  <!-- SEO_HEAD_END -->
   <meta name="author" content="Kuber Mehta">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
   <link rel="canonical" href="https://kuber.studio/">
@@ -44,27 +69,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@100..900&display=swap" rel="stylesheet">
 
-  <!-- Open Graph Meta Tags -->
-  <meta property="og:title" content="Kuber Mehta's Portfolio">
-  <meta property="og:description"
-    content="The Best Terminal Based Portfolio on the Internet — by a 19-year-old AI developer. Creator of Claurst (Claude Code in Rust — 7k stars in its first week, 10k+ now), Backdooms (DOOM in a QR code) & 50+ projects. Featured by The Independent, PC Gamer & Decrypt.">
-  <meta property="og:image" content="https://kuber.studio/embed-image.png">
-  <meta property="og:image:alt" content="The Best Terminal Based Portfolio on the Internet">
-  <meta property="og:url" content="https://kuber.studio/">
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Kuber Mehta Portfolio">
-  <meta property="og:locale" content="en_US">
 
-  <!-- Twitter Card Meta Tags -->
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:url" content="https://kuber.studio">
-  <meta name="twitter:title" content="Kuber Mehta's The Best Terminal Based Portfolio on the Internet">
-  <meta name="twitter:description"
-    content="19-year-old AI developer. Creator of Claurst (Claude Code in Rust — 7k stars in its first week, 10k+ now & #1 GitHub trending), Backdooms (DOOM in a QR code) & 50+ projects. Featured by The Independent, PC Gamer & Decrypt. Former Perplexity Business Fellow (Mar–Aug 2025).">
-  <meta name="twitter:image" content="https://kuber.studio/embed-image.png">
-  <meta name="twitter:image:alt" content="Kuber Mehta's Terminal Portfolio - AI Developer & Engineer">
-  <meta name="twitter:creator" content="@kuberwastaken">
-  <meta name="twitter:site" content="@kuberwastaken">
 
   <!-- Favicon and Apple Touch Icons -->
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
@@ -82,250 +87,10 @@
     gtag('config', 'G-4LLBQH7V57');
   </script>
 
-  <title>Kuber Mehta's Portfolio</title>
-  <!-- JSON-LD Structured Data -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Person",
-    "@id": "https://kuber.studio/#person",
-    "name": "Kuber Mehta",
-    "alternateName": "kuberwastaken",
-    "url": "https://kuber.studio",
-    "image": "https://kuber.studio/embed-image.png",
-    "sameAs": [
-      "https://github.com/Kuberwastaken",
-      "https://www.linkedin.com/in/kubermehta/",
-      "https://x.com/Kuberwastaken",
-      "https://kuber.studio/blog/",
-      "https://www.youtube.com/@Kuberwastaken",
-      "https://discord.com/users/1296085958374068316"
-    ],
-    "jobTitle": "Builder",
-    "worksFor": {
-      "@type": "Organization",
-      "name": "Razorpay (YC W15)",
-      "url": "https://razorpay.com/"
-    },
-    "alumniOf": [
-      {
-        "@type": "EducationalOrganization",
-        "name": "BITS Pilani",
-        "url": "https://www.bits-pilani.ac.in/"
-      },
-      {
-        "@type": "EducationalOrganization", 
-        "name": "Indraprastha University",
-        "url": "http://www.ipu.ac.in/"
-      }
-    ],
-    "knowsAbout": [
-      "Artificial Intelligence",
-      "Machine Learning", 
-      "Multi-agent AI Systems",
-      "Web Development",
-      "React",
-      "Python",
-      "JavaScript",
-      "TypeScript",
-      "Data Science",
-      "Neural Networks",
-      "Computer Vision",
-      "Natural Language Processing",
-      "Deep Learning",
-      "TensorFlow",
-      "PyTorch",
-      "Node.js",
-      "Flask",
-      "MongoDB",
-      "SQL",
-      "Git",
-      "Docker",
-      "AWS"
-    ],
-    "hasCredential": [
-      {
-        "@type": "EducationalOccupationalCredential",
-        "name": "Perplexity AI Business Fellow",
-        "credentialCategory": "Fellowship"
-      }
-    ],
-    "memberOf": [
-      {
-        "@type": "Organization",
-        "name": "Razorpay (YC W15)",
-        "url": "https://razorpay.com/"
-      }
-    ],
-    "description": "19-year-old AI developer on Razorpay’s Central AI team in the Founders’ Office. Former Perplexity Business Fellow (Mar–Aug 2025). Winner of Nothing Essential Lab S1 Hackathon (awarded a Nothing Phone 3). Featured by The Independent for ClawX. 4th place at Unsloth x AMD RL Hackathon at IIT Delhi. 20+ hackathons. Creator of innovative solutions like PolyThink (multi-agent AI Orchestrator) and TREAT (trigger detection). Participant in OpenAI Asia-Pacific developer discussions. Creator of 10+ projects in AI/ML, web development, and creative technology. Expert in Python, JavaScript, React, machine learning, and modern web development.",
-    "address": {
-      "@type": "PostalAddress",
-      "addressLocality": "New Delhi",
-      "addressCountry": "India"
-    },
-    "hasOccupation": {
-      "@type": "Occupation",
-      "name": "Builder",
-      "occupationLocation": {
-        "@type": "Country",
-        "name": "India"
-      },
-      "skills": "Artificial Intelligence, Machine Learning, Rust, Swift, Python, TypeScript, React"
-    },
-    "award": [
-      "Nothing Essential Lab S1 Hackathon Winner (awarded a Nothing Phone 3)",
-      "First Place at Hack Club SiteJam (CottagOS project)",
-      "4th Place at Unsloth x AMD RL Hackathon at IIT Delhi",
-      "Top 10 at Google x Kaggle Long Context AI Hackathon (Books Re-imagined)"
-    ],
-    "mentions": [
-      {
-        "@type": "PodcastEpisode",
-        "name": "Built 53 projects at 19, now reports to a YC unicorn founder - Kuber Mehta",
-        "url": "https://illegibleworld.substack.com/p/built-53-projects-at-19-now-reports",
-        "associatedMedia": {
-          "@type": "VideoObject",
-          "name": "Built 53 projects at 19, now reports to a YC unicorn founder - Kuber Mehta",
-          "url": "https://www.youtube.com/watch?v=7_YisPfWXoM"
-        },
-        "publisher": {
-          "@type": "Organization",
-          "name": "illegible podcast"
-        }
-      },
-      {
-        "@type": "Article",
-        "name": "Claurst - Grokipedia",
-        "url": "https://grokipedia.com/page/Claurst",
-        "about": {
-          "@type": "SoftwareApplication",
-          "name": "Claurst",
-          "sameAs": "https://grokipedia.com/page/Claurst",
-          "url": "https://claurst.kuber.studio"
-        },
-        "publisher": {
-          "@type": "Organization",
-          "name": "Grokipedia"
-        }
-      },
-      {
-        "@type": "Article",
-        "name": "Backdooms - Grokipedia",
-        "url": "https://grokipedia.com/page/Backdooms",
-        "about": {
-          "@type": "SoftwareApplication",
-          "name": "Backdooms",
-          "sameAs": "https://grokipedia.com/page/Backdooms",
-          "url": "https://kuber.studio/backdooms/"
-        },
-        "publisher": {
-          "@type": "Organization",
-          "name": "Grokipedia"
-        }
-      },
-      {
-        "@type": "NewsArticle",
-        "name": "ClawX / Moltbook coverage by The Independent",
-        "url": "https://www.independent.co.uk/tech/moltbook-ai-reddit-social-media-chat-b2915460.html",
-        "publisher": { "@type": "Organization", "name": "The Independent" }
-      },
-      {
-        "@type": "NewsArticle",
-        "name": "Backdooms coverage by PC Gamer",
-        "url": "https://www.pcgamer.com/hardware/behold-a-single-qr-code-containing-a-miniaturized-take-on-doom-literally-the-entire-game/",
-        "publisher": { "@type": "Organization", "name": "PC Gamer" }
-      },
-      {
-        "@type": "NewsArticle",
-        "name": "Backdooms coverage by Yahoo News",
-        "url": "https://tech.yahoo.com/gaming/articles/behold-single-qr-code-containing-135737181.html",
-        "publisher": { "@type": "Organization", "name": "Yahoo News" }
-      },
-      {
-        "@type": "NewsArticle",
-        "name": "Backdooms coverage by Boing Boing",
-        "url": "https://premium.boingboing.net/p/doom-in-a-qr-code",
-        "publisher": { "@type": "Organization", "name": "Boing Boing" }
-      },
-      {
-        "@type": "NewsArticle",
-        "name": "ChatGPT Wrapped coverage by BuzzArena",
-        "url": "https://www.buzzarena.com/chatgpt-wrapped-2025-voici-comment-avoir-votre-retrospective-tres-rapidement-4543067",
-        "publisher": { "@type": "Organization", "name": "BuzzArena" }
-      },
-      {
-        "@type": "NewsArticle",
-        "name": "Student profile by Times of India Students",
-        "url": "https://toistudent.timesofindia.indiatimes.com/news/i-say/kuber-saving-earth-is-in-our-hands/41622.html",
-        "publisher": { "@type": "Organization", "name": "Times of India" }
-      },
-      {
-        "@type": "NewsArticle",
-        "name": "Backdooms (DOOM in a QR code) coverage by TechSpot",
-        "url": "https://www.techspot.com/news/107642-doom-can-now-run-self-contained-qr-code.html",
-        "publisher": { "@type": "Organization", "name": "TechSpot" }
-      },
-      {
-        "@type": "NewsArticle",
-        "name": "Claurst / Claude Code source leak coverage by Decrypt",
-        "url": "https://decrypt.co/362917/anthropic-accidentally-leaked-claude-code-source-internet-keeping-forever",
-        "publisher": { "@type": "Organization", "name": "Decrypt" }
-      },
-      {
-        "@type": "VideoObject",
-        "name": "Claurst / Claude Code blog coverage by Theo (t3dotgg)",
-        "author": { "@type": "Person", "name": "Theo" },
-        "url": "https://www.youtube.com/@t3dotgg"
-      },
-      {
-        "@type": "VideoObject",
-        "name": "Claurst / Claude Code blog coverage by ThePrimeagen",
-        "author": { "@type": "Person", "name": "ThePrimeagen" },
-        "url": "https://www.youtube.com/@ThePrimeagen"
-      }
-    ]
-  }
-  </script>
   <!-- Additional WebSite Schema for Better SEO -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    "name": "Kuber Mehta's Portfolio",
-    "alternateName": "Kuber Mehta Portfolio",
-    "url": "https://kuber.studio",
-    "description": "Interactive terminal-style portfolio showcasing AI development projects, skills, and professional journey of Kuber Mehta - a 19-year-old AI developer on Razorpay’s Central AI team in the Founders’ Office. Former Perplexity Business Fellow (Mar–Aug 2025).",
-    "author": {
-      "@id": "https://kuber.studio/#person"
-    },
-    "publisher": {
-      "@id": "https://kuber.studio/#person"
-    }
-  }
-  </script>
   <!-- Blog Schema. States from this origin that the blog at /blog is the same
        person's work, using the @id the blog's own pages reference. Without this
        the two sites describe two unlinked entities. -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Blog",
-    "@id": "https://kuber.studio/blog/#blog",
-    "name": "MindDump",
-    "url": "https://kuber.studio/blog/",
-    "description": "MindDump is the personal blog of Kuber Mehta — essays and notes on AI, technology, projects, and whatever else is currently stuck in his head.",
-    "inLanguage": "en-US",
-    "author": {
-      "@id": "https://kuber.studio/#person"
-    },
-    "creator": {
-      "@id": "https://kuber.studio/#person"
-    },
-    "publisher": {
-      "@id": "https://kuber.studio/#person"
-    }
-  }
-  </script>
 </head>
 
 <body>
