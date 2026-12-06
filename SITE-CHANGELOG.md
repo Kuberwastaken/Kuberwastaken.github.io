@@ -5,7 +5,8 @@ Newest entries first.
 
 ## 2026-12-06
 
-- **Draft (branch agent/kindle-project-card, not merged):** new project card "Kindle AI Usage Display" after Planethunt. Description links "Ranked #1 on OpenAI's You can just build things" to his submission page, website badge points at the same page, github badge at Kuberwastaken/kindle-ai-usage (public), extra link is his Aug 24 X post. Card image is the original photo from the OpenAI submission page (public/images/kuberwastaken-kindle-ai-usage.jpg, 4:3). Awaiting his go to merge.
+- Shipped the "Kindle AI Usage Display" project card after Planethunt. Description links to the OpenAI You can just build things submission page, website badge points at the same page, github badge at Kuberwastaken/kindle-ai-usage (public), extra link is his Aug 24 X post. Card image is the original photo from the OpenAI submission page (public/images/kuberwastaken-kindle-ai-usage.jpg, 4:3). Added a third line noting it was featured by OpenAI as the #1 hardware feature in You can just build things (with hardware).
+- Added the "Internet on Fire" project card low in the list, linking the live tracker at kuber.studio/internetonfire/ and its public repo Kuberwastaken/internetonfire, with the site's og image as the card image.
 
 ## 2026-12-04
 
