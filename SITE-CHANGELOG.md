@@ -5,6 +5,8 @@ Newest entries first.
 
 ## 2026-12-06
 
+- MiniLMs, What's in a LinkedIn Name?, NoGreeting and Scorpius now sit on one equal-height row at the bottom of the projects grid; MiniLMs and Scorpius descriptions shortened. Archive grey lightened (grayscale 0.8, opacity 0.78) for legibility. Removed the miscellaneous command (its utility commands still work).
+
 - The resume command now opens https://resume.kuber.studio/ in a new tab like the blog, instead of embedding the PDF in the terminal.
 
 - Added an "archive" section at the bottom of the projects view: same card look, greyed out until hover. Archived: Litmus, ClawX, ThisWebsiteIsNotOnline, Engram, Sweeta, ORCUS, AsianMOM, Strongy. Removed the [WIP] tag from Strongy.

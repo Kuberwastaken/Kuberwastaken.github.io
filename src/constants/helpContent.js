@@ -5,7 +5,6 @@ const helpContent = `
     <span class="command-link" data-command="who" style="color: #5abb9a;">[who] or [w]</span><br>
     <span class="command-link" data-command="skills" style="color: #5abb9a;">[skills] or [s]</span><br>
     <span class="command-link" data-command="projects" style="color: #5abb9a;">[projects] or [pj]</span><br>
-    <span class="command-link" data-command="misc" style="color: #5abb9a;">[miscellaneous] or [misc]</span><br>
     <span class="command-link" data-command="games" style="color: #5abb9a;">[games] or [g]</span><br>
     <span class="command-link" data-command="blog" style="color: #5abb9a;">[blog] or [b]</span><br>
     <span class="command-link" data-command="resume" style="color: #5abb9a;">[resume] or [cv]</span><br>

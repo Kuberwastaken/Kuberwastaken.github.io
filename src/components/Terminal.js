@@ -4,7 +4,6 @@ import skillsBar from '../constants/skillsBar';
 import helpContent from '../constants/helpContent';
 import { showNeofetch } from '../constants/neofetchContent';
 import { getAsciiArt } from '../constants/asciiSelfie';
-import miscContent from '../constants/miscContent';
 import gamesContent from '../constants/gamesContent';
 import HollywoodEffect from './HollywoodEffect/HollywoodEffect';
 import WhoamiCard from './WhoamiCard';
@@ -79,7 +78,7 @@ const Terminal = () => {
     'youtube', 'yt', 'linkedin', 'li', 'twitter',
     'ascii-selfie', 'projects', 'pj',
     'blog', 'b', 'clear', 'c', 'games', 'g', 'who', 'w', 'wiki', 'wikipedia',
-    'chatgpt', 'gpt', 'neofetch', 'nf', 'misc', 'miscellaneous', 'resume',
+    'chatgpt', 'gpt', 'neofetch', 'nf', 'resume',
     'cv', 'google', 'snake', 'backdooms', 'tetris', '2048',
     'flappybird', 'gameoflife', 'time', 'date', 'background', 'theme', 'themes', 'bg',
     'color', 'calculator', 'perplexity', 'perp', 'hackermode', 'qr-generator',
@@ -204,10 +203,6 @@ const Terminal = () => {
       case "neofetch":
       case "nf":
         showNeofetch(addToOutput);
-        break;
-      case 'misc':
-      case 'miscellaneous':
-        addToOutput({ type: 'output', content: miscContent });
         break;
       case 'resume':
       case 'cv':
@@ -513,8 +508,8 @@ const Terminal = () => {
         case 'help':
           return 'help';
         case 'misc':
-          // e.g., #/misc/calculator -> 'calculator'
-          return tail.length ? joinTail.toLowerCase() : 'misc';
+          // legacy links: #/misc/calculator -> 'calculator'; bare #/misc -> 'help'
+          return tail.length ? joinTail.toLowerCase() : 'help';
         case 'games':
           // e.g., #/games/snake -> 'snake'
           return tail.length ? tail[0].toLowerCase() : 'games';

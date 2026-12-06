@@ -30,6 +30,9 @@ const projects = projectsBase.filter(p => !p.hidden && !p.archived);
 const archivedProjects = projectsBase.filter(p => !p.hidden && p.archived);
 const carouselProjects = [...projects, ...archivedProjects];
 
+// The four small projects sit on one equal-height row at the bottom of the main grid
+const BOTTOM_ROW_TITLES = ['MiniLMs', "What's in a LinkedIn Name?", 'NoGreeting', 'Scorpius'];
+
 const badgeLinks = (project) => {
   const badges = [];
 
@@ -145,7 +148,7 @@ const MobileProjectsCarousel = () => {
           color: '#ffebcd',
           fontFamily: "'Geist Mono', monospace",
           border: '1.5px solid rgba(90,187,154,0.13)',
-          ...(project.archived ? { filter: 'grayscale(1)', opacity: 0.6 } : {}),
+          ...(project.archived ? { filter: 'grayscale(0.8)', opacity: 0.8 } : {}),
           position: 'relative',
           minHeight: 420,
           display: 'flex',
@@ -236,21 +239,7 @@ const ProjectsMasonry = () => {
     return cols;
   };
 
-  const renderGrid = (columnProjects, extraClass) => (
-      <div
-        className={'projects-grid' + extraClass}
-        style={{
-          display: 'flex',
-          gap: '32px',
-          maxWidth: 1300,
-          margin: '0 auto',
-          padding: '40px 0',
-          alignItems: 'start',
-        }}
-      >
-        {columnProjects.map((col, colIndex) => (
-          <div key={colIndex} style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '32px', minWidth: 0 }}>
-            {col.map((project, idx) => (
+  const renderProjectCard = (project) => (
               <div
                 key={project.title}
                 className="project-masonry-card"
@@ -424,7 +413,23 @@ const ProjectsMasonry = () => {
                   </div>
                 </div>
               </div>
-            ))}
+  );
+
+  const renderGrid = (columnProjects, extraClass) => (
+      <div
+        className={'projects-grid' + extraClass}
+        style={{
+          display: 'flex',
+          gap: '32px',
+          maxWidth: 1300,
+          margin: '0 auto',
+          padding: '40px 0',
+          alignItems: 'start',
+        }}
+      >
+        {columnProjects.map((col, colIndex) => (
+          <div key={colIndex} style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '32px', minWidth: 0 }}>
+            {col.map((project) => renderProjectCard(project))}
           </div>
         ))}
       </div>
@@ -432,7 +437,24 @@ const ProjectsMasonry = () => {
 
   return (
     <>
-      {renderGrid(toColumns(projects), '')}
+      {renderGrid(toColumns(projects.filter(pr => !BOTTOM_ROW_TITLES.includes(pr.title))), '')}
+      <div
+        className="bottom-row-grid"
+        style={{
+          display: 'flex',
+          gap: '32px',
+          maxWidth: 1300,
+          margin: '0 auto',
+          padding: '0 0 8px',
+          alignItems: 'stretch',
+        }}
+      >
+        {BOTTOM_ROW_TITLES.map(t => projects.find(pr => pr.title === t)).filter(Boolean).map(pr => (
+          <div key={pr.title} style={{ flex: 1, minWidth: 0, display: 'flex' }}>
+            {renderProjectCard(pr)}
+          </div>
+        ))}
+      </div>
       {archivedProjects.length > 0 && (
         <>
           <div
@@ -523,16 +545,28 @@ const ProjectsMasonry = () => {
       `}</style>
       <style>{`
         .archive-grid .project-masonry-card {
-          filter: grayscale(1);
-          opacity: 0.55;
+          filter: grayscale(0.8);
+          opacity: 0.78;
           transition: transform 0.18s, box-shadow 0.18s, filter 0.25s, opacity 0.25s !important;
         }
         .archive-grid .project-masonry-card:hover {
           filter: none;
           opacity: 1;
         }
+        .bottom-row-grid .project-masonry-card {
+          align-self: stretch !important;
+          width: 100%;
+        }
+        @media (max-width: 1300px) {
+          .bottom-row-grid { flex-wrap: wrap; }
+          .bottom-row-grid > div { flex: 1 1 44%; }
+        }
+        @media (max-width: 900px) {
+          .bottom-row-grid > div { flex: 1 1 100%; }
+        }
         @media (max-width: 700px) {
           .archive-heading { display: none; }
+          .bottom-row-grid { display: none; }
         }
       `}</style>
       <MobileProjectsCarousel />

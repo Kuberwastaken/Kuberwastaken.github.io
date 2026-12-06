@@ -8,7 +8,6 @@ const HelpCommands = () => {
         <li>[skills] or [sk]</li>
         <li>[projects] or [pj]</li>
         <li>[resume] or [cv]</li>
-        <li>[miscellaneous] or [misc]</li>
         <li>[clear]</li>
       </ul>
       <h3>Contact me:</h3>
