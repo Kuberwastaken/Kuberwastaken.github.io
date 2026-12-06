@@ -18,7 +18,16 @@ export function isSystemRequested() {
   return bootPromise !== null;
 }
 
+/** Data saver on, or a 2G-class connection: don't spend the visitor's data up front. */
+function onConstrainedConnection() {
+  const c = navigator.connection;
+  return !!c && (c.saveData === true || /(^|-)2g$/.test(c.effectiveType || ''));
+}
+
 export function preloadSystem(delayMs = 1200) {
+  // The OS is a few hundred KB; on constrained connections it loads only when
+  // an OS command actually needs it (getSystem() is still called on demand).
+  if (onConstrainedConnection()) return;
   const start = () => { getSystem().catch((e) => console.warn('[system] boot failed:', e)); };
   const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 1));
   setTimeout(() => idle(start, { timeout: 3000 }), delayMs);
