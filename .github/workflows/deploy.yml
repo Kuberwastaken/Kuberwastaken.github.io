@@ -32,6 +32,9 @@ jobs:
         env:
           CI: false
 
+      # Tabs opened before this deploy still need the previous builds' files
+      - run: node scripts/keep-recent-assets.cjs
+
       - uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
