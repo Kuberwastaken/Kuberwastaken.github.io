@@ -64,9 +64,11 @@ body {
   outline: none;
   color: #ffebcd;
   font-family: 'Geist Mono', monospace;
-  font-size: 16px;
+  font-size: inherit;
   width: 70%;
   height: 30px;
+  margin-left: 0.6em;
+  padding: 0;
   caret-color: #ffebcd;
 }
 
@@ -458,3 +460,16 @@ body {
   }
 
 }
+
+/* Output from the in-browser OS (ls, git, npm, node…) */
+.os-output {
+  margin: 0;
+  font-family: 'Geist Mono', monospace;
+  font-size: inherit;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #ffebcd;
+}
+.os-output:empty { display: none; }
+.os-output a { color: #5abb9a; }

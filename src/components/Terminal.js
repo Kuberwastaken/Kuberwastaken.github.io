@@ -7,7 +7,10 @@ import { getAsciiArt } from '../constants/asciiSelfie';
 import gamesContent from '../constants/gamesContent';
 import HollywoodEffect from './HollywoodEffect/HollywoodEffect';
 import WhoamiCard from './WhoamiCard';
+import HelpCommands from './HelpCommands';
 import ProjectsMasonry from '../constants/projectsContent';
+import { getSystem, preloadSystem } from '../utils/system-loader';
+import { ansiToHtml } from '../utils/ansi';
 
 // Lazy load heavy game components
 const Calculator = lazy(() => import('./Calculator/Calculator'));
@@ -58,6 +61,20 @@ const findSimilarCommands = (input, availableCommands) => {
   return suggestions.slice(0, 3); // Return top 3 suggestions
 };
 
+// Portfolio commands that share a name with a real Unix/OS command. Typed bare they
+// keep their portfolio meaning (gh opens GitHub, cv opens the resume…); with
+// arguments they go to the OS (gh auth login, time ls, rm notes.txt…).
+const SHARED_NAMES = new Set(['gh', 'cv', 'time', 'date', 'rm', 'sudo', 'help', 'clear', 'c', 'w', 'who', 's', 'b', 'g', 'nf', 'em', 'li', 'yt', 'ds', 'pj', 'sk', 'resume']);
+const SHELL_SYNTAX = /[|<>;&`$(){}=*?~\[\]]|^\.{0,2}\//;
+const OS_ENTRY_COMMANDS = new Set(['shell', 'os', 'terminal', 'bash', 'sh', 'zsh']);
+
+const displayCwd = (cwd) => {
+  if (!cwd) return '~';
+  return cwd === '/home/user' ? '~' : cwd.startsWith('/home/user/') ? '~' + cwd.slice('/home/user'.length) : cwd;
+};
+
+let osEntrySeq = 0;
+
 const Terminal = () => {
   const [output, setOutput] = useState([]);
   const [commandHistory, setCommandHistory] = useState([]);
@@ -65,6 +82,9 @@ const Terminal = () => {
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
   const [input, setInput] = useState('');
   const [hackermode, setHackermode] = useState(false);
+  const [osBusy, setOsBusy] = useState(false);
+  const [cwd, setCwd] = useState('/home/user');
+  const osBusyRef = useRef(false);
   const inputRef = useRef(null);
   const terminalRef = useRef(null);
   const suppressAutoScrollRef = useRef(false);
@@ -115,6 +135,73 @@ const Terminal = () => {
     });
   }, []);
 
+  // Run a line in the in-browser OS and stream its output into one entry.
+  const runInOS = useCallback(async (line) => {
+    const id = ++osEntrySeq;
+    let text = '';
+    let scheduled = false;
+    const flush = () => {
+      scheduled = false;
+      const snapshot = text;
+      setOutput(prev => prev.map(e => (e.id === id ? { ...e, text: snapshot } : e)));
+    };
+    const push = (chunk) => {
+      text += chunk;
+      if (!scheduled) { scheduled = true; requestAnimationFrame(flush); }
+    };
+    addToOutput({ type: 'os', id, text: '' });
+    osBusyRef.current = true;
+    setOsBusy(true);
+    let sys;
+    const slow = setTimeout(() => push('\x1b[2mstarting the system…\x1b[0m\r'), 250);
+    try {
+      sys = await getSystem();
+    } catch (e) {
+      clearTimeout(slow);
+      push(`\x1b[31msystem failed to start: ${e && e.message ? e.message : e}\x1b[0m\n`);
+      osBusyRef.current = false;
+      setOsBusy(false);
+      return;
+    }
+    clearTimeout(slow);
+    if (text.startsWith('\x1b[2mstarting')) text = '';
+    const charW = 9.6;
+    const cols = Math.max(40, Math.floor(((terminalRef.current?.clientWidth || 960) - 32) / charW));
+    let code = 0;
+    // Full-screen programs move to their own tab; say so here instead of a blank line.
+    const onTab = (e) => push(`\x1b[2m↗ running in the "${e.detail?.title}" tab above\x1b[0m\n`);
+    window.addEventListener('ks-command-tab', onTab);
+    try {
+      code = await sys.run(line, { out: push, err: (s) => push(`\x1b[31m${s}\x1b[0m`) }, { cols });
+    } catch (e) {
+      push(`\x1b[31m${e && e.message ? e.message : e}\x1b[0m\n`);
+    } finally {
+      window.removeEventListener('ks-command-tab', onTab);
+    }
+    if (code === 127 || /command not found/.test(text.slice(-200))) {
+      const first = line.trim().split(/\s+/)[0];
+      const suggestions = findSimilarCommands(first, availableCommands);
+      if (suggestions.length) push(`did you mean: ${suggestions.join(', ')}?\n`);
+    }
+    flush();
+    setCwd(sys.shell.cwd);
+    osBusyRef.current = false;
+    setOsBusy(false);
+    requestAnimationFrame(() => { if (!document.documentElement.classList.contains("ks-stage-open")) inputRef.current?.focus(); });
+  }, [addToOutput, availableCommands]);
+
+  const openOsShell = useCallback(async () => {
+    addToOutput({ type: 'output', content: 'Opening the full terminal… (type <span style="color:#5abb9a">exit</span> to come back)' });
+    try {
+      const sys = await getSystem();
+      await sys.openShell();
+      setCwd(sys.shell.cwd);
+    } catch (e) {
+      addToOutput({ type: 'output', content: `system failed to start: ${e && e.message ? e.message : e}` });
+    }
+    requestAnimationFrame(() => { if (!document.documentElement.classList.contains("ks-stage-open")) inputRef.current?.focus(); });
+  }, [addToOutput]);
+
   // Memoized similar commands finder
   const getSimilarCommands = useCallback((input) => {
     return findSimilarCommands(input, availableCommands);
@@ -122,11 +209,33 @@ const Terminal = () => {
 
   // Memoized command handler (defined early to avoid dependency issues)
   const handleCommand = useCallback((command) => {
-    const [cmd, ...args] = command.toLowerCase().trim().split(' ');
+    // "claude code …" / "claude-code …" are Claude Code too
+    const raw = command.trim().replace(/^claude(?:\s+code|-code)(?=\s|$)/i, 'claude');
+    const [cmd, ...args] = raw.toLowerCase().split(/\s+/);
     const argument = args.join(' ');
 
-    // Check if command exists in availableCommands
-    if (!availableCommands.includes(cmd)) {
+    // Jokes stay jokes.
+    const isRmJoke = (cmd === 'rm' && argument === '-rf /') || (cmd === 'sudo' && argument === 'rm -rf /');
+    if (OS_ENTRY_COMMANDS.has(cmd) && args.length === 0) {
+      openOsShell();
+      setInput('');
+      return;
+    }
+    const isPortfolio = availableCommands.includes(cmd) || ['secret', 'tos', 'thebackdooms', 'wikipedia'].includes(cmd);
+    const goesToOS = !isRmJoke && (
+      SHELL_SYNTAX.test(raw) ||
+      !isPortfolio ||
+      (SHARED_NAMES.has(cmd) && args.length > 0 && !['help'].includes(cmd) ? true : false) ||
+      (cmd === 'help' && args.length > 0)
+    );
+    if (goesToOS && !['google', 'wiki', 'wikipedia', 'chatgpt', 'gpt', 'perplexity', 'perp', 'background', 'theme', 'themes', 'bg'].includes(cmd)) {
+      runInOS(raw);
+      setInput('');
+      return;
+    }
+
+    // Unknown commands were routed to the OS above.
+    if (false) {
       const suggestions = getSimilarCommands(cmd);
       if (suggestions.length > 0) {
         const suggestionLinks = suggestions
@@ -198,7 +307,7 @@ const Terminal = () => {
         addToOutput({ type: 'output', content: gamesContent });
         break;
       case 'help':
-        addToOutput({ type: 'output', content: helpContent });
+        addToOutput({ type: 'component', content: <HelpCommands /> });
         break;
       case "neofetch":
       case "nf":
@@ -444,7 +553,7 @@ const Terminal = () => {
         break;
     }
     setInput(''); // Clear the input field after handling the command
-  }, [availableCommands, getSimilarCommands, addToOutput, hackermode, setHackermode, backgrounds, changeBackgroundColor, isMobile]);
+  }, [availableCommands, getSimilarCommands, addToOutput, hackermode, setHackermode, backgrounds, changeBackgroundColor, isMobile, runInOS, openOsShell]);
 
   // Memoized command execution function
   const executeCommand = useCallback((command) => {
@@ -481,7 +590,7 @@ const Terminal = () => {
         clearInterval(interval);
         executeCommand(cleanCommand);
       }
-    }, 100);
+    }, Math.max(18, Math.min(100, Math.floor(1000 / cleanCommand.length))));
   }, [executeCommand]);
 
   // Convert URL hash to a terminal command and auto-execute
@@ -507,6 +616,9 @@ const Terminal = () => {
           return 'who';
         case 'help':
           return 'help';
+        case 'seed':
+          // shared workspace links: #/seed/<id> loads those files into ~
+          return tail.length ? `seed load ${tail[0]}` : 'help';
         case 'misc':
           // legacy links: #/misc/calculator -> 'calculator'; bare #/misc -> 'help'
           return tail.length ? joinTail.toLowerCase() : 'help';
@@ -543,7 +655,7 @@ const Terminal = () => {
       if (cmd && typeof cmd === 'string') {
         lastHandledHashRef.current = hash;
         // Mirror typed input line for consistency and add to history
-        addToOutput({ type: 'input', content: cmd });
+        addToOutput({ type: 'input', content: cmd, cwd: '/home/user' });
         executeCommand(cmd);
       }
     };
@@ -553,6 +665,31 @@ const Terminal = () => {
     window.addEventListener('hashchange', maybeRunFromHash);
     return () => window.removeEventListener('hashchange', maybeRunFromHash);
   }, [addToOutput, executeCommand]);
+
+  // Files dropped on the page land in the OS filesystem (see system.ts).
+  useEffect(() => {
+    const onDrop = (e) => {
+      const names = (e.detail?.paths || []).map(p => p.split('/').pop()).join(', ');
+      addToOutput({ type: 'output', content: `<span style="color:#5abb9a">✓</span> uploaded ${names.replace(/</g, '&lt;')} to ${displayCwd(e.detail?.cwd)}` });
+    };
+    window.addEventListener('ks-files-dropped', onDrop);
+    return () => window.removeEventListener('ks-files-dropped', onDrop);
+  }, [addToOutput]);
+
+  // When an OS command finishes the prompt reappears: focus it once it's visible
+  // (not while another tab is in front).
+  useEffect(() => {
+    if (osBusy) return;
+    if (document.documentElement.classList.contains('ks-stage-open')) return;
+    inputRef.current?.focus();
+  }, [osBusy]);
+
+  // Back on tab 1 (the page) after using a program tab: give the prompt focus again.
+  useEffect(() => {
+    const onPageTab = () => requestAnimationFrame(() => inputRef.current?.focus());
+    window.addEventListener('ks-page-tab', onPageTab);
+    return () => window.removeEventListener('ks-page-tab', onPageTab);
+  }, []);
 
   useEffect(() => {
     const handleResize = () => {
@@ -576,9 +713,9 @@ const Terminal = () => {
       </pre>
       </div>
       <div style="margin: 20px 0;">
-      <p>Welcome to my personal portfolio! (Version 1.6.9)
+      <p>Welcome to my website! (Version 1.6.9)
       <p style="margin-top: 8px;">Type <span style="color: #5abb9a;">'help'</span> to see the list of available commands.</p>
-      <p style="margin-top: 15px;"><span class="rgb-animation">NEW</span> try <a href="https://polyth.ink" target="_blank" style="color: #5abb9a;">PolyThink</a> & <a href="https://github.com/Kuberwastaken/claurst" target="_blank" style="color: #e91e63;">Claurst</a></p>
+      <p style="margin-top: 15px;"><span class="rgb-animation">NEW</span> try <span class="command-link" data-command="claude" style="color: #d97757; cursor: pointer; text-decoration: underline;">Claude Code</span> and <span class="command-link" data-command="codex" style="color: #7fb4ff; cursor: pointer; text-decoration: underline;">Codex</span> here</p>
       </div>
       </div>`;
 
@@ -592,6 +729,7 @@ const Terminal = () => {
       ]
     );
     inputRef.current?.focus();
+    preloadSystem();
 
     const observer = new MutationObserver(() => {
       const el = terminalRef.current;
@@ -638,13 +776,60 @@ const Terminal = () => {
     };
   }, [simulateTyping]);
 
+  const completeInput = async () => {
+    const before = input;
+    const words = before.split(/\s+/);
+    const isFirst = words.length <= 1;
+    let candidates = [];
+    try {
+      const sys = await getSystem();
+      candidates = await sys.complete(before);
+    } catch { /* OS not available: portfolio commands only */ }
+    if (isFirst) {
+      const p = words[0] || '';
+      candidates = [...new Set([...availableCommands.filter(c => c.startsWith(p.toLowerCase())), ...candidates])];
+    }
+    if (!candidates.length) return;
+    const partial = words[words.length - 1] || '';
+    let common = candidates[0];
+    for (const c of candidates) { let i = 0; while (i < common.length && c[i] === common[i]) i++; common = common.slice(0, i); }
+    if (candidates.length === 1) {
+      const done = candidates[0];
+      setInput(before.slice(0, before.length - partial.length) + done + (done.endsWith('/') ? '' : ' '));
+    } else if (common.length > partial.length) {
+      setInput(before.slice(0, before.length - partial.length) + common);
+    } else {
+      addToOutput({ type: 'input', content: before, cwd });
+      addToOutput({ type: 'os', id: ++osEntrySeq, text: candidates.slice(0, 200).join('  ') + '\n' });
+    }
+  };
+
   const handleKeyPress = (e) => {
+    if (e.key === 'c' && e.ctrlKey && osBusyRef.current) {
+      e.preventDefault();
+      getSystem().then(sys => sys.interrupt()).catch(() => {});
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      completeInput();
+      return;
+    }
+    if (e.key === 'l' && e.ctrlKey) {
+      e.preventDefault();
+      setOutput([]);
+      return;
+    }
+    if (e.key === 'Enter' && osBusyRef.current) {
+      e.preventDefault();
+      return;
+    }
     if (e.key === 'Enter') {
       const command = e.target.value.trim();
       if (command) {
         setCommandHistory(prev => [...prev, command]);
         setHistoryIndex(prev => prev + 1);
-        addToOutput({ type: 'input', content: command });
+        addToOutput({ type: 'input', content: command, cwd });
         handleCommand(command);
         e.target.value = '';
       }
@@ -690,8 +875,10 @@ const Terminal = () => {
           {item.type === 'input' ? (
             <div>
               <span className="ownerTerminal"><b>kuber@profile</b></span>
-              <b>:~$</b> {item.content}
+              <b>:{displayCwd(item.cwd)}$</b> {item.content}
             </div>
+          ) : item.type === 'os' ? (
+            <pre className="os-output" dangerouslySetInnerHTML={{ __html: ansiToHtml(item.text) }} />
           ) : item.type === 'component' ? (
             <div>{item.content}</div>
           ) : (
@@ -700,10 +887,10 @@ const Terminal = () => {
         </div>
       ))}
 
-      <div className="command-input">
+      <div className="command-input" style={osBusy ? { visibility: 'hidden' } : undefined}>
         <span className="prompt">
           <span className="ownerTerminal"><b>kuber@profile</b></span>
-          <b>:~$</b>
+          <b>:{displayCwd(cwd)}$</b>
         </span>
         <input
           ref={inputRef}
