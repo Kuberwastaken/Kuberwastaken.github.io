@@ -531,6 +531,9 @@ const ProjectsMasonry = () => {
           filter: none;
           opacity: 1;
         }
+        @media (max-width: 700px) {
+          .archive-heading { display: none; }
+        }
       `}</style>
       <MobileProjectsCarousel />
     </>
