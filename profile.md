@@ -7,10 +7,10 @@
 Hi! I'm Kuber Mehta (kuberwastaken), an AI developer from New Delhi, India.
 
 I'm studying Computer Science & Machine Learning at BITS Pilani and AI & Data Science at IP University.
-I'm currently part of [Razorpay's](https://razorpay.com) Central AI team in the Founders' Office, where we primarily build foundational models ([Vulcan](https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/)) and [agent-to-agent (A2A) systems](https://x.com/RazorpayTech/status/2127737311756800082), and I independently built [Hive](https://x.com/RazorpayTech/status/2125610976917835803), an A2A protocol that lets AI agents answer questions from live, permissioned teammate context with source-cited answers in seconds. Alongside that, I work on generative UI for LLMs, world-model caching, and more at [PolyThink Labs](https://www.polyth.ink/).
+I'm currently part of [Razorpay's](https://razorpay.com) Central AI Initiatives team, where we primarily build foundational models ([Vulcan](https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/)) and [agent-to-agent (A2A) systems](https://x.com/RazorpayTech/status/2127737311756800082) like [Hive](https://x.com/RazorpayTech/status/2125610976917835803). Alongside that, I work on generative UI for LLMs, world-model caching, and more at [PolyThink Labs](https://www.polyth.ink/).
 
 ## Current role
-I'm part of Razorpay's Central AI team in the Founders' Office, where we primarily build foundational models ([Vulcan](https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/)) and [agent-to-agent (A2A) systems](https://x.com/RazorpayTech/status/2127737311756800082), and I independently built [Hive](https://x.com/RazorpayTech/status/2125610976917835803), an A2A protocol that lets AI agents answer questions from live, permissioned teammate context with source-cited answers in seconds.
+I'm part of Razorpay's Central AI Initiatives team, where we primarily build foundational models ([Vulcan](https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/)) and [agent-to-agent (A2A) systems](https://x.com/RazorpayTech/status/2127737311756800082) like [Hive](https://x.com/RazorpayTech/status/2125610976917835803).
 
 Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai), AI Agents Websocket Framework LEAD Intern @ HTMX (thanks Twitter)
 
