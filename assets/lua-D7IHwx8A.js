@@ -1,0 +1,3 @@
+async function d(n,r){const{shell:e,dir:t,repoName:a,log:c,fs:s}=n;e.cwd=t;const i=r.entry||await o(n);if(!i)return{success:!1,action:"lua",error:"No .lua entry point found"};c(`\x1B[36mRunning: lua ${i}\x1B[0m`);const u=await l(n,`cd "${t}" && lua "${i}"`);return{success:u===0,action:`lua ${i}`,error:u!==0?`Exited with code ${u}`:void 0}}async function o(n){const{fs:r,dir:e}=n,t=["main.lua","init.lua"];for(const a of t)if((await r.stat(`${e}/${a}`))?.type==="file")return a;try{return(await r.readdir(e)).find(s=>s.endsWith(".lua"))||null}catch{return null}}async function l(n,r){return n.shell.execute(r,e=>n.terminal.term.write(e.replace(/\n/g,`\r
+`)),e=>n.terminal.term.write(`\x1B[31m${e.replace(/\n/g,`\r
+`)}\x1B[0m`))}export{d as runLua};
