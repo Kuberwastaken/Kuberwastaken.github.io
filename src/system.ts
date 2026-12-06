@@ -424,6 +424,8 @@ export async function bootSystem(): Promise<SystemHandle> {
   let tabSeq = 0;
 
   const PAGE_TITLE = 'kuber@profile';
+  /** Same cutoff the page uses for its mobile view: no tiling there. */
+  const isPhoneLayout = () => window.innerWidth <= 768 || matchMedia('(pointer: coarse)').matches;
   // Tiling: which tabs are on screen and how they're arranged (tab 1, the page,
   // is a pane like any other). `focused` gets the keyboard.
   let tree: TileNode = leaf(PAGE_TAB);
@@ -446,6 +448,8 @@ export async function bootSystem(): Promise<SystemHandle> {
   /** Lay out every pane, the page and the dividers from `tree`. */
   const applyLayout = () => {
     const root = document.documentElement;
+    // Apps (DOOM) have their own controls: no terminal key bar over them on phones
+    root.classList.toggle('ks-app-focused', tabById(focused)?.kind === 'app');
     const pageOnly = tree.kind === 'leaf' && tree.id === PAGE_TAB;
     const area = win.stageRect();
     const { panes, dividers } = computeLayout(tree, area);
@@ -509,7 +513,7 @@ export async function bootSystem(): Promise<SystemHandle> {
   /** A newly opened tab: full screen when nothing is tiled; when panes are
    *  tiled, it splits the focused pane along its longer side instead of covering it. */
   const activate = (tab: Tab) => {
-    if (tree.kind === 'split' && !contains(tree, tab.id) && window.innerWidth >= 700) {
+    if (tree.kind === 'split' && !contains(tree, tab.id) && !isPhoneLayout()) {
       const target = contains(tree, focused) ? focused : leafIds(tree)[0];
       const r = lastPanes.get(target);
       const side: Side = r && r.h > r.w ? 'bottom' : 'right';
@@ -540,7 +544,7 @@ export async function bootSystem(): Promise<SystemHandle> {
   const tabDropTarget = (id: number, x: number, y: number): { preview: Rect; apply: () => void } | null => {
     const area = win.stageRect();
     if (y < area.y) return null;
-    const narrow = window.innerWidth < 700; // phones: no splits, just swap
+    const narrow = isPhoneLayout(); // phones: no splits, just swap
     const without = contains(tree, id) ? removeLeaf(tree, id) : tree;
     const EDGE = 26;
     if (!narrow && without && leafIds(tree).some((t) => t !== id)) {

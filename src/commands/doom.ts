@@ -19,6 +19,7 @@ function mountDoom(host: HTMLElement): { cleanup: () => void; focus: () => void 
     <div class="ks-doom">
       <canvas class="ks-doom-canvas" tabindex="0" aria-label="DOOM"></canvas>
       <div class="ks-doom-status">Loading DOOM…</div>
+      <button class="ks-doom-rotate" type="button"><span class="ks-doom-rotate-icon">⟳</span><span>Tap to play in landscape</span></button>
       <div class="ks-doom-pad" aria-hidden="true">
         <div class="ks-doom-dpad">
           <button data-k="ArrowUp" class="up">▲</button>
@@ -37,6 +38,31 @@ function mountDoom(host: HTMLElement): { cleanup: () => void; focus: () => void 
     </div>`;
   const canvas = host.querySelector('canvas') as HTMLCanvasElement;
   const status = host.querySelector('.ks-doom-status') as HTMLElement;
+  const rotate = host.querySelector('.ks-doom-rotate') as HTMLButtonElement;
+
+  // Phones held upright: DOOM wants landscape. Tapping goes fullscreen and locks
+  // the orientation where the browser allows it (Android Chrome); elsewhere
+  // (iOS Safari) it asks you to turn the phone.
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const portrait = () => window.innerHeight > window.innerWidth;
+  const updateRotate = () => {
+    const show = touch && portrait() && !document.fullscreenElement;
+    rotate.style.display = show ? 'flex' : 'none';
+  };
+  rotate.addEventListener('click', async () => {
+    const el = host.querySelector('.ks-doom') as HTMLElement;
+    try { await el.requestFullscreen?.({ navigationUI: 'hide' } as any); } catch {}
+    try { await (screen.orientation as any)?.lock?.('landscape'); } catch {
+      (rotate.querySelector('span:last-child') as HTMLElement).textContent = 'Turn your phone sideways to play';
+      return;
+    }
+    updateRotate();
+    canvas.focus();
+  });
+  const onOrient = () => updateRotate();
+  window.addEventListener('resize', onOrient);
+  document.addEventListener('fullscreenchange', onOrient);
+  updateRotate();
   const ctx = canvas.getContext('2d')!;
   let memory: WebAssembly.Memory | null = null;
   let image: ImageData | null = null;
@@ -200,6 +226,10 @@ function mountDoom(host: HTMLElement): { cleanup: () => void; focus: () => void 
 
   return {
     cleanup: () => {
+      window.removeEventListener('resize', onOrient);
+      document.removeEventListener('fullscreenchange', onOrient);
+      try { (screen.orientation as any)?.unlock?.(); } catch {}
+      if (document.fullscreenElement && host.contains(document.fullscreenElement)) document.exitFullscreen?.().catch(() => {});
       disposed = true;
       if (timer !== null) clearInterval(timer);
       document.removeEventListener('mousemove', onMouseMove);

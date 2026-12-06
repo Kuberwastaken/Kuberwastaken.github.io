@@ -34,14 +34,32 @@ export function visibleLength(s: string): number {
   return s.replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\]8;;[^\x07]*\x07/g, '').length;
 }
 
-/** Box-drawn header like Claude Code's own welcome box (fits narrow terminals). */
+/** Word-wrap text that may contain colour codes to `width` visible columns. */
+export function wrapVisible(text: string, width: number): string[] {
+  if (visibleLength(text) <= width) return [text];
+  const out: string[] = [];
+  let cur = '';
+  for (const word of text.split(' ')) {
+    const next = cur ? `${cur} ${word}` : word;
+    if (visibleLength(next) <= width || !cur) { cur = next; continue; }
+    out.push(cur);
+    cur = word;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/** Box-drawn header like Claude Code's own welcome box. On narrow terminals
+ *  (phones) the box shrinks and its text wraps inside the border. */
 export function box(t: TerminalLike, lines: string[], width = 58): void {
-  const visible = visibleLength;
-  const maxInner = Math.max(20, t.getSize().cols - 2);
-  const inner = Math.min(maxInner, Math.max(width, ...lines.map((l) => visible(l) + 2)));
+  // One column spare: writing into the last column makes the terminal wrap
+  const maxInner = Math.max(20, t.getSize().cols - 3);
+  const inner = Math.min(maxInner, Math.max(width, ...lines.map((l) => visibleLength(l) + 2)));
   w(t, `${C.accent}╭${'─'.repeat(inner)}╮${C.reset}\n`);
   for (const l of lines) {
-    w(t, `${C.accent}│${C.reset} ${l}${' '.repeat(Math.max(0, inner - visible(l) - 1))}${C.accent}│${C.reset}\n`);
+    for (const part of wrapVisible(l, inner - 2)) {
+      w(t, `${C.accent}│${C.reset} ${part}${C.reset}${' '.repeat(Math.max(0, inner - visibleLength(part) - 1))}${C.accent}│${C.reset}\n`);
+    }
   }
   w(t, `${C.accent}╰${'─'.repeat(inner)}╯${C.reset}\n`);
 }
@@ -58,9 +76,14 @@ export function select(t: TerminalLike, title: string, options: MenuOption[], in
       let out = `${C.bold}${title}${C.reset}\n\n`;
       options.forEach((o, i) => {
         const on = i === idx;
-        out += `${on ? `${C.accent}❯` : ' '} ${i + 1}. ${o.label}${on ? C.reset : ''}${o.hint ? ` ${C.dim}· ${o.hint}${C.reset}` : ''}\n`;
+        const head = `${on ? `${C.accent}❯` : ' '} ${i + 1}. ${o.label}${on ? C.reset : ''}`;
+        const hint = o.hint ? `${C.dim}${o.hint}${C.reset}` : '';
+        // Phones: the hint goes on its own indented line instead of wrapping mid-word
+        if (hint && visibleLength(head) + visibleLength(hint) + 3 > t.getSize().cols - 1) out += `${head}\n     ${hint}\n`;
+        else out += `${head}${hint ? ` ${C.dim}·${C.reset} ${hint}` : ''}\n`;
       });
-      out += `\n${C.dim}↑/↓ to move · Enter to select · Esc to cancel${C.reset}\n`;
+      const narrow = t.getSize().cols < 60;
+      out += `\n${C.dim}${narrow ? '↑/↓ move · Enter select · Esc cancel' : '↑/↓ to move · Enter to select · Esc to cancel'}${C.reset}\n`;
       w(t, out);
       // Count screen rows, not text lines: a line wider than the terminal wraps,
       // and moving up too few rows would stack a fresh copy of the menu each redraw.

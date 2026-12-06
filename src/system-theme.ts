@@ -106,6 +106,10 @@ html.ks-dragging body { outline: 2px dashed #5abb9a; outline-offset: -6px; }
 .ks-doom { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; }
 .ks-doom-canvas { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; outline: none; touch-action: none; }
 .ks-doom-status { position: absolute; color: #ffebcd; font: 14px ${SITE_FONT}; }
+.ks-doom-rotate { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  border: none; background: rgba(0,0,0,.82); color: #ffebcd; font: 15px ${SITE_FONT}; z-index: 5; }
+.ks-doom-rotate-icon { font-size: 44px; color: #5abb9a; }
+.ks-doom:fullscreen { background: #000; }
 .ks-doom-pad { display: none; position: absolute; inset: auto 0 0 0; padding: 12px 14px; justify-content: space-between; align-items: flex-end;
   pointer-events: none; }
 @media (pointer: coarse) { .ks-doom-pad { display: flex; } }
@@ -123,7 +127,7 @@ html.ks-dragging body { outline: 2px dashed #5abb9a; outline-offset: -6px; }
 .split-right #split-pane { width: 50%; border-left: 1px solid #333; }
 .split-bottom #split-pane { height: 50%; border-top: 1px solid #333; }
 #kuber-vkeys { display: none; position: fixed; bottom: 0; left: 0; width: 100%; background: #111; border-top: 1px solid #333; z-index: 2147483647; padding: 3px 4px; }
-@media (pointer: coarse) { html.ks-stage-open #kuber-vkeys { display: block; } }
+@media (pointer: coarse) { html.ks-stage-open:not(.ks-app-focused) #kuber-vkeys { display: block; } }
 .vkey-row { display: flex; gap: 3px; align-items: center; height: 34px; }
 .vkey-row + .vkey-row { margin-top: 2px; }
 .kuber-vkey { flex-shrink: 0; min-width: 36px; height: 30px; background: #222; color: #ffebcd; border: none; border-radius: 5px;

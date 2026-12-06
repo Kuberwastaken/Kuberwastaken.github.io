@@ -95,6 +95,11 @@ export function createTerminalWindow(): TerminalWindow {
     if (!tab || e.button !== 0) return;
     const id = Number(tab.dataset.id);
     if (target.closest('.ks-tab-x')) return; // handled on click
+    // Phones and touch screens: tabs just switch on tap, no dragging/tiling
+    if (window.innerWidth <= 768 || matchMedia('(pointer: coarse)').matches) {
+      tab.addEventListener('pointerup', () => cbs.select.forEach((f) => f(id)), { once: true });
+      return;
+    }
     const startX = e.clientX, startY = e.clientY;
     let dragging = false;
     tab.setPointerCapture(e.pointerId);
@@ -173,7 +178,10 @@ export function createTerminalWindow(): TerminalWindow {
     setTitle(title) { titleEl.textContent = title; },
     stageRect() {
       const top = chrome.classList.contains('open') ? CHROME_H : 0;
-      return { x: 0, y: top, w: window.innerWidth, h: window.innerHeight - top };
+      // Phones: leave room for the terminal key bar so it doesn't cover the last rows
+      const keys = document.getElementById('kuber-vkeys');
+      const bottom = keys && getComputedStyle(keys).display !== 'none' ? keys.offsetHeight : 0;
+      return { x: 0, y: top, w: window.innerWidth, h: window.innerHeight - top - bottom };
     },
     setDividers(list) {
       dividersEl.innerHTML = '';
