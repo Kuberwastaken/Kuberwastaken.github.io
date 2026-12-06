@@ -445,8 +445,28 @@ export async function bootSystem(): Promise<SystemHandle> {
   );
   const fitTab = (t: Tab) => { if (t.term) { try { t.term.fitAddon.fit(); } catch {} } };
 
-  /** Lay out every pane, the page and the dividers from `tree`. */
-  const applyLayout = () => {
+  // Divider drags: the newest pointer position is applied once per frame, and
+  // the expensive parts (terminal refits, tab bar) wait until the drag ends.
+  let pendingDrag: { path: string; ratio: number } | null = null;
+  let dragFrame = 0;
+  const flushDrag = () => {
+    dragFrame = 0;
+    if (!pendingDrag) return;
+    tree = setRatio(tree, pendingDrag.path, pendingDrag.ratio);
+    pendingDrag = null;
+    applyLayout(true);
+    // Keep terminal contents following the resize, but not on every frame
+    const now = performance.now();
+    if (now - lastDragFit > 120) {
+      lastDragFit = now;
+      for (const id of leafIds(tree)) { const t = tabById(id); if (t) fitTab(t); }
+    }
+  };
+  let lastDragFit = 0;
+
+  /** Lay out every pane, the page and the dividers from `tree`. `light`: positions
+   *  only (used while dragging a divider). */
+  const applyLayout = (light = false) => {
     const root = document.documentElement;
     // Apps (DOOM) have their own controls: no terminal key bar over them on phones
     root.classList.toggle('ks-app-focused', tabById(focused)?.kind === 'app');
@@ -481,11 +501,15 @@ export async function bootSystem(): Promise<SystemHandle> {
       key: d.path, dir: d.dir,
       line: { x: d.line.x - area.x, y: d.line.y - area.y, w: d.line.w, h: d.line.h },
       onDrag: (x: number, y: number) => {
-        const ratio = d.dir === 'row' ? (x - d.area.x) / d.area.w : (y - d.area.y) / d.area.h;
-        tree = setRatio(tree, d.path, ratio);
+        pendingDrag = { path: d.path, ratio: d.dir === 'row' ? (x - d.area.x) / d.area.w : (y - d.area.y) / d.area.h };
+        if (!dragFrame) dragFrame = requestAnimationFrame(flushDrag);
+      },
+      onEnd: () => {
+        if (dragFrame) { cancelAnimationFrame(dragFrame); flushDrag(); }
         applyLayout();
       },
     })));
+    if (light) return;
     render();
     win.setTitle(titleOf(focused));
     requestAnimationFrame(() => {

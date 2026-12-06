@@ -11,7 +11,7 @@ export interface TabInfo { id: number; title: string; active: boolean; focused: 
 /** Id of the page's own tab (never closable). */
 export const PAGE_TAB = 0;
 
-export interface DividerHandle { key: string; dir: 'row' | 'col'; line: Rect; onDrag: (x: number, y: number) => void }
+export interface DividerHandle { key: string; dir: 'row' | 'col'; line: Rect; onDrag: (x: number, y: number) => void; onEnd?: () => void }
 
 export interface TerminalWindow {
   /** Show or hide the stage that holds program panes. */
@@ -77,6 +77,8 @@ export function createTerminalWindow(): TerminalWindow {
     drop: [] as Array<(id: number, x: number, y: number) => void>,
   };
   let previewFn: ((id: number, x: number, y: number) => Rect | null) | null = null;
+  const dividerEls = new Map<string, HTMLElement>();
+  const dividerInfo = new WeakMap<HTMLElement, DividerHandle>();
   const fireResize = () => requestAnimationFrame(() => cbs.resize.forEach((f) => f()));
 
   chrome.querySelector('.ks-red')!.addEventListener('click', () => cbs.closeAll.forEach((f) => f()));
@@ -102,7 +104,6 @@ export function createTerminalWindow(): TerminalWindow {
     }
     const startX = e.clientX, startY = e.clientY;
     let dragging = false;
-    tab.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => {
       if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
       if (!dragging) {
@@ -119,9 +120,9 @@ export function createTerminalWindow(): TerminalWindow {
       } else preview.classList.remove('on');
     };
     const up = (ev: PointerEvent) => {
-      tab.removeEventListener('pointermove', move);
-      tab.removeEventListener('pointerup', up);
-      tab.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
       preview.classList.remove('on');
       dragGhost.classList.remove('on');
       document.documentElement.classList.remove('ks-dragging-tab');
@@ -131,9 +132,10 @@ export function createTerminalWindow(): TerminalWindow {
         cbs.select.forEach((f) => f(id));
       }
     };
-    tab.addEventListener('pointermove', move);
-    tab.addEventListener('pointerup', up);
-    tab.addEventListener('pointercancel', up);
+    // Window-level so a redrawn tab bar or a fast drag can't lose the release
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   });
   tabsEl.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
@@ -184,25 +186,44 @@ export function createTerminalWindow(): TerminalWindow {
       return { x: 0, y: top, w: window.innerWidth, h: window.innerHeight - top - bottom };
     },
     setDividers(list) {
-      dividersEl.innerHTML = '';
+      // Update dividers in place (keyed by their position in the layout) so the
+      // one being dragged isn't replaced mid-drag by the re-layout it triggers.
+      const keep = new Set(list.map((d) => d.key));
+      for (const [key, el] of dividerEls) {
+        if (!keep.has(key)) { el.remove(); dividerEls.delete(key); }
+      }
       for (const d of list) {
-        const el = document.createElement('div');
+        let el = dividerEls.get(d.key);
+        if (!el) {
+          el = document.createElement('div');
+          dividerEls.set(d.key, el);
+          dividersEl.appendChild(el);
+          const div = el;
+          div.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            const info = dividerInfo.get(div)!;
+            const cls = info.dir === 'row' ? 'ks-resizing-x' : 'ks-resizing-y';
+            document.documentElement.classList.add(cls);
+            // Follow the pointer on the whole window: the release is always
+            // caught, so the resize cursor can't get stuck.
+            const move = (ev: PointerEvent) => dividerInfo.get(div)?.onDrag(ev.clientX, ev.clientY);
+            const up = () => {
+              window.removeEventListener('pointermove', move);
+              window.removeEventListener('pointerup', up);
+              window.removeEventListener('pointercancel', up);
+              window.removeEventListener('blur', up);
+              document.documentElement.classList.remove('ks-resizing-x', 'ks-resizing-y');
+              dividerInfo.get(div)?.onEnd?.();
+            };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+            window.addEventListener('pointercancel', up);
+            window.addEventListener('blur', up);
+          });
+        }
+        dividerInfo.set(el, d);
         el.className = `ks-divider ${d.dir}`;
         el.style.cssText = `left:${d.line.x}px;top:${d.line.y}px;width:${d.line.w}px;height:${d.line.h}px`;
-        el.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          el.setPointerCapture(e.pointerId);
-          document.documentElement.classList.add(d.dir === 'row' ? 'ks-resizing-x' : 'ks-resizing-y');
-          const move = (ev: PointerEvent) => d.onDrag(ev.clientX, ev.clientY);
-          const up = () => {
-            el.removeEventListener('pointermove', move);
-            el.removeEventListener('pointerup', up);
-            document.documentElement.classList.remove('ks-resizing-x', 'ks-resizing-y');
-          };
-          el.addEventListener('pointermove', move);
-          el.addEventListener('pointerup', up);
-        });
-        dividersEl.appendChild(el);
       }
     },
     setDropPreview(fn) { previewFn = fn; },
