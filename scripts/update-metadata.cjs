@@ -422,6 +422,11 @@ async function updateLlmsTxt(blogPostsArg) {
   }).join('\n');
 
   // Build optional sections (omitted entirely when their source array is empty)
+  const nowText = (profileData.now || []).map(n =>
+    `- ${n.url ? `[${n.title}](${n.url})` : `**${n.title}**`}${n.description ? `: ${n.description}` : ''}`
+  ).join('\n');
+  const nowBlock = nowText ? `## Now\n\n${nowText}\n\n---\n\n` : '';
+
   const referencesBlock = referencesText ? `## Research & academic references
 
 My work has been cited in academic and university settings:
@@ -559,7 +564,7 @@ ${mediaText}
 
 ---
 
-${referencesBlock}${notableMomentsBlock}${claudeMythosBlock}## Projects (${projectsData.length} of 53+ shipped, curated)
+${nowBlock}${referencesBlock}${notableMomentsBlock}${claudeMythosBlock}## Projects (${projectsData.length} of 53+ shipped, curated)
 
 Curated into three tiers: flagship builds (ordered by implementation complexity), ventures & tools (ordered by real-world traction), then everything else.
 
@@ -892,24 +897,11 @@ function buildStaticFallbackHtml(blogPosts) {
     .join('\n        ');
 
   const projectToArticle = p => {
-    const links = [];
-    if (p.website) links.push(staticLink(p.website, 'site'));
-    if (p.github) links.push(staticLink(p.github, 'code'));
-    if (p.extra) {
-      const extras = Array.isArray(p.extra) ? p.extra : [p.extra];
-      extras.forEach(extra => {
-        if (!extra) return;
-        const url = typeof extra === 'string' ? extra : (extra.href || extra.url);
-        if (!url) return;
-        if (url.includes('news.ycombinator.com')) links.push(staticLink(url, 'hn'));
-        else if (url.includes('x.com')) links.push(staticLink(url, 'x'));
-        else if (url.includes('linkedin.com')) links.push(staticLink(url, 'linkedin'));
-      });
-    }
+    const links = [`<a href="/projects/${projectSlug(p.title)}/">project page</a>`, ...projectLinks(p)];
     return `<article>
         <h3><a href="/projects/${projectSlug(p.title)}/">${escapeHtml(p.title)}</a></h3>
         <p>${textToStaticHtml(p.description || '')}</p>${links.length ? `
-        <p class="fb-links">[ ${links.join(' | ')} ]</p>` : ''}
+        <p class="fb-links">[ ${links.join(' · ')} ]</p>` : ''}
       </article>`;
   };
 
@@ -946,13 +938,25 @@ function buildStaticFallbackHtml(blogPosts) {
     return `<li>${item}</li>`;
   }).join('\n        ');
 
+  const nowHtml = (profileData.now || []).map(n =>
+    `<li>${n.url ? staticLink(n.url, n.title) : `<strong>${escapeHtml(n.title)}</strong>`}${n.description ? ` — ${escapeHtml(n.description)}` : ''}</li>`
+  ).join('\n        ');
+
+  const redTeamHtml = (profileData.red_team || []).map(r =>
+    `<li>${r.url ? staticLink(r.url, r.title) : escapeHtml(r.title)}${r.description ? ` — ${escapeHtml(r.description)}` : ''}</li>`
+  ).join('\n        ');
+
+  // Project sites served from kuber.studio itself (e.g. /planethunt/)
+  const hostedHtml = projectsData
+    .filter(p => { try { const u = new URL(p.website); return u.hostname === 'kuber.studio' && u.pathname.length > 1 && !u.pathname.startsWith('/blog'); } catch { return false; } })
+    .map(p => `<li>${staticLink(p.website, p.website.replace(/^https?:\/\//, ''))} — ${escapeHtml(p.title)}</li>`)
+    .join('\n        ');
+
   const skillsHtml = Object.entries(profileData.skills || {})
     .map(([cat, items]) => `<p><strong>${escapeHtml(cat)}:</strong> ${items.map(s => escapeHtml(s.name)).join(', ')}</p>`)
     .join('\n      ');
 
-  // The fetch returns the whole archive; the homepage fallback shows a recent
-  // slice and points crawlers at the complete index rather than inlining 36 links.
-  const FALLBACK_POST_LIMIT = 12;
+  const FALLBACK_POST_LIMIT = Infinity; // every post: agents land here more than people do
   const allPosts = blogPosts || [];
   const blogPostsHtml = allPosts.length
     ? `<ul>
@@ -987,9 +991,21 @@ function buildStaticFallbackHtml(blogPosts) {
 
         <h1>Kuber Mehta — ${escapeHtml(profileData.title)}</h1>
         <p>${age}-year-old AI developer from ${escapeHtml(profileData.location)}.${profileData.known_for ? ' ' + escapeHtml(profileData.known_for) : ''}</p>
+        <nav class="fb-links" aria-label="Quick links">
+          <a href="/projects/">projects</a> · ${staticLink('https://kuber.studio/blog/', 'blog')} ·
+          ${staticLink('https://resume.kuber.studio/', 'resume')} · ${staticLink('https://kuber.studio/the-academy/', 'the longer story')} ·
+          ${staticLink(profileData.socials.github, 'github')} · ${staticLink(profileData.socials.twitter, 'x')} ·
+          ${staticLink(profileData.socials.linkedin, 'linkedin')} · ${staticLink(profileData.socials.youtube, 'youtube')} ·
+          <a href="mailto:${escapeHtml(profileData.email)}">email</a> · <a href="/llms.txt">llms.txt</a>
+        </nav>
 
         <h2>whoami</h2>
         ${bioHtml}
+
+        <h2>now</h2>
+        <ul>
+        ${nowHtml}
+        </ul>
 
         <h2>education</h2>
         <ul>
@@ -1028,13 +1044,27 @@ function buildStaticFallbackHtml(blogPosts) {
         ${momentsHtml}
         </ul>
 
+        <h2>red teaming</h2>
+        <ul>
+        ${redTeamHtml}
+        </ul>
+
         <h2>blog</h2>
         <p>I write ${staticLink('https://kuber.studio/blog/', 'MindDump')}, a blog synced from my Obsidian
           vault (${staticLink('https://kuber.studio/blog/index.xml', 'RSS feed')}). Latest posts:</p>
         ${blogPostsHtml}
 
         <h2>skills</h2>
+      <p>I work almost entirely through AI agents and harnesses, so the stack is whatever suits the job. What I like working with:</p>
       ${skillsHtml}
+
+        <h2>sites on kuber.studio</h2>
+        <ul>
+        <li>${staticLink('https://kuber.studio/blog/', 'kuber.studio/blog')} — MindDump, the blog</li>
+        <li>${staticLink('https://kuber.studio/the-academy/', 'kuber.studio/the-academy')} — the longer story</li>
+        ${hostedHtml}
+        <li>${staticLink('https://resume.kuber.studio/', 'resume.kuber.studio')} — resume</li>
+        </ul>
 
         <h2>contact</h2>
         <ul>
@@ -1044,7 +1074,15 @@ function buildStaticFallbackHtml(blogPosts) {
         <li>X/Twitter: ${staticLink(profileData.socials.twitter, 'x.com/Kuberwastaken')}</li>
         <li>YouTube: ${staticLink(profileData.socials.youtube, 'youtube.com/@Kuberwastaken')}</li>
         </ul>
-        <p class="fb-links">Machine-readable: <a href="/llms.txt">llms.txt</a> · <a href="/profile.json">profile.json</a> · <a href="/profile.md">profile.md</a></p>
+
+        <h2>for agents</h2>
+        <ul>
+        <li><a href="/llms.txt">kuber.studio/llms.txt</a> — everything on this page and more, as Markdown</li>
+        <li>${staticLink('https://kuber.studio/blog/llms.txt', 'kuber.studio/blog/llms.txt')} — every blog post, indexed</li>
+        <li><a href="/profile.json">profile.json</a> · <a href="/profile.md">profile.md</a> — structured profile</li>
+        <li><a href="/projects/">kuber.studio/projects</a> — one page per project</li>
+        <li><a href="/sitemap.xml">sitemap.xml</a> · ${staticLink('https://kuber.studio/blog/index.xml', 'blog RSS')}</li>
+        </ul>
       </main>
     </div>`;
 }

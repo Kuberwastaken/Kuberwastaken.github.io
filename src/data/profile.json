@@ -12,10 +12,30 @@
     "og_description": "{age}, on Razorpay's Central AI Initiatives team. Built Hive (Razorpay's A2A system for teams' agents), Claurst (Claude Code rebuilt in Rust, 10k+ stars), a macOS driver HP never wrote (3.9M views) and 50+ more. The site is a terminal that runs Claude Code, Codex and DOOM.",
     "image_alt": "kuber.studio — Kuber Mehta's terminal website",
     "job_title": "Central AI Initiatives, Razorpay",
-    "employer": { "name": "Razorpay", "url": "https://razorpay.com/" },
+    "employer": {
+      "name": "Razorpay",
+      "url": "https://razorpay.com/"
+    },
     "person_description": "{age}-year-old builder from New Delhi on Razorpay's Central AI Initiatives team, where he built Hive, Razorpay's agent-to-agent (A2A) system, and works on the Vulcan foundation model. Creator of Claurst (a clean-room Rust rebuild of Claude Code, 10k+ GitHub stars), the macOS driver HP never wrote (3.9M views, #1 on X trending), Backdooms (DOOM in a QR code, cited in a research paper) and 50+ shipped projects. 19 PRs merged into Google DeepMind's formal-conjectures, including disproofs of graph theory conjectures. One of the most active developers on GitHub in India. Studies Computer Science at BITS Pilani and writes MindDump.",
-    "knows_about": ["Artificial intelligence", "AI agents", "Agent-to-agent systems", "Large language models", "Coding agents", "Rust", "TypeScript", "Python", "Machine learning", "Formal verification", "Lean", "WebAssembly", "Reverse engineering"],
-    "same_as_extra": ["https://kuber.studio/blog/", "https://grokipedia.com/page/Kuber_Mehta"]
+    "knows_about": [
+      "Artificial intelligence",
+      "AI agents",
+      "Agent-to-agent systems",
+      "Large language models",
+      "Coding agents",
+      "Rust",
+      "TypeScript",
+      "Python",
+      "Machine learning",
+      "Formal verification",
+      "Lean",
+      "WebAssembly",
+      "Reverse engineering"
+    ],
+    "same_as_extra": [
+      "https://kuber.studio/blog/",
+      "https://grokipedia.com/page/Kuber_Mehta"
+    ]
   },
   "email": "kuberhob@gmail.com",
   "socials": {
@@ -36,6 +56,37 @@
     "fun_fact": "Fun Fact: I started making games on Roblox when I was 12, made over 1 Million Robux by 14, at 16 I got into 3D modelling and won India's biggest student contest for it, and I almost went to culinary school at 17 because I sucked at math - glad it worked out though :)",
     "outro": "At my core, I love Building (& Breaking) things, so if you're making something cool and ambitious, reach out via <span class=\"command-link\" data-command=\"twitter\" style=\"color: #5abb9a; cursor: pointer; text-decoration: underline;\">twitter</span> or <span class=\"command-link\" data-command=\"linkedin\" style=\"color: #5abb9a; cursor: pointer; text-decoration: underline;\">linkedin</span>."
   },
+  "now": [
+    {
+      "title": "Hive — Razorpay's agent-to-agent (A2A) system",
+      "url": "https://x.com/RazorpayTech/status/2125610976917835803",
+      "description": "Built most of it solo on Razorpay's Central AI Initiatives team: instead of pinging a teammate and waiting, your agent asks theirs and gets an answer from their live, permissioned context in seconds, whatever harness either side runs. Launched by Razorpay AI Labs on 25 Nov 2026."
+    },
+    {
+      "title": "Vulcan — Razorpay's foundation model for payment decisions",
+      "url": "https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/",
+      "description": "Ongoing work on the team's foundation model."
+    },
+    {
+      "title": "19 PRs merged into Google DeepMind's formal-conjectures",
+      "url": "https://github.com/google-deepmind/formal-conjectures/pulls?q=is%3Apr+author%3AKuberwastaken+is%3Amerged",
+      "description": "Six disproofs covering seven graph theory conjectures (starting with C5[K4], which disproves WOWII 63 and 85), one proof, and twelve fixes to statements that had been formalised wrong, each checked in Lean."
+    },
+    {
+      "title": "PlanetHunt — planetary candidate KIC 5689121",
+      "url": "https://kuber.studio/planethunt/",
+      "description": "Transit searches over Kepler light curves turned up a repeating 13.8-day dip around red dwarf KIC 5689121, later named in OpenAI's post on AI-assisted planet searches. A candidate, not a confirmed planet."
+    },
+    {
+      "title": "GRAANMA — a superhuman Scrabble engine",
+      "description": "State-of-the-art Scrabble engine with neural networks trained from scratch, plus its own benchmarks since there's no Stockfish for Scrabble. Launching January 2027."
+    },
+    {
+      "title": "The longer story",
+      "url": "https://kuber.studio/the-academy/",
+      "description": "Why I turned down a $500k SAFE and Hack Club's gap year fellowship, what I built instead, and what I'm looking for next."
+    }
+  ],
   "skills": {
     "Languages": [
       {
@@ -522,7 +573,7 @@
     {
       "title": "Wrote the macOS driver HP never made — #1 on X trending",
       "url": "https://x.com/kuberwastaken/status/2089377982536388964",
-      "description": "Sat with Claude to write a fully native Apple Silicon driver (patched SpliX CUPS filter + IOKit USB helper) for the HP Laser 1008a, a printer that never had a non-Windows driver. The X post crossed 3.5M views and hit #1 on trending on Aug 18, 2026, with coverage from Tom's Hardware, The Register, Neowin, wccftech, Moneycontrol and more."
+      "description": "Sat with Claude to write a fully native Apple Silicon driver (patched SpliX CUPS filter + IOKit USB helper) for the HP Laser 1008a, a printer that never had a non-Windows driver. The X post crossed 3.9M views and hit #1 on trending on Aug 18, 2026, with coverage from Tom's Hardware, The Register, Neowin, wccftech, Moneycontrol and more."
     },
     {
       "title": "Reverse-engineered a $30 smart band into Google's Fitbit app",
@@ -579,19 +630,24 @@
     "Open source development"
   ],
   "portfolio_features": {
-    "type": "Interactive Terminal",
+    "type": "Interactive terminal that is also an in-browser Unix-like OS",
     "technologies": [
       "React",
-      "JavaScript",
-      "CSS"
+      "TypeScript",
+      "Vite",
+      "xterm.js",
+      "IndexedDB",
+      "WebAssembly"
     ],
     "features": [
-      "30+ terminal commands",
-      "Built-in games (Snake, Tetris, 2048, Flappy Bird)",
-      "AI assistant (JARVIS)",
-      "Calculator and utilities",
-      "Dynamic theming system",
-      "Mobile responsive design"
+      "Terminal portfolio: who, projects, skills, blog, resume and contact commands",
+      "A full Unix-like OS in the browser tab: ~220 shell commands and a filesystem saved in the browser",
+      "Node.js, Python and git running client-side",
+      "Claude Code and OpenAI Codex in their own tabs, with subscription or API-key login",
+      "DOOM, plus Snake, Tetris, 2048, Flappy Bird and Game of Life",
+      "Tabs and tiling panes, with the page itself as one of the panes",
+      "Mobile key bar and touch controls",
+      "Plain-HTML version and a page per project for search engines and agents"
     ]
   }
 }
