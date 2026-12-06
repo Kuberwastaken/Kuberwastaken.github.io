@@ -712,7 +712,7 @@ const Terminal = () => {
       </div>
       <div style="margin: 20px 0;">
       <p>Welcome to my website! (Version 1.6.9)
-      <p style="margin-top: 8px;">Type <span style="color: #5abb9a;">'help'</span> to see the list of available commands.</p>
+      <p style="margin-top: 8px;">Type <a href="/#/help" class="command-link" data-command="help" style="color: #5abb9a; cursor: pointer;">'help'</a> to see the list of available commands.</p>
       <p style="margin-top: 15px;"><span class="rgb-animation">NEW</span> try <a href="/#/claude" class="command-link" data-command="claude" style="color: #d97757; cursor: pointer; text-decoration: underline;">Claude Code</a> and <a href="/#/codex" class="command-link" data-command="codex" style="color: #7fb4ff; cursor: pointer; text-decoration: underline;">Codex</a> here</p>
       </div>
       </div>`;
