@@ -979,11 +979,11 @@ function buildStaticFallbackHtml(blogPosts) {
         #static-fallback .fb-note { border: 1px dashed #444; padding: 10px 14px; color: #999; font-size: 0.85em; }
       </style>
       <main>
-        <p class="fb-note">JavaScript is off, so you're reading the static version of this site. With
-          JavaScript on, the terminal is a full Unix-like computer running in your browser tab: a shell with ~220
-          commands, a filesystem saved in your browser, Node.js, Python, git, Claude Code and OpenAI Codex in their
-          own tabs, and DOOM. AI agents: this same content is at
-          <a href="https://kuber.studio/llms.txt">kuber.studio/llms.txt</a>.</p>
+        <p class="fb-note">This is the plain version of kuber.studio. The interactive site is a terminal that
+          is also a full Unix-like computer running in your browser tab: a shell with ~220 commands, a filesystem
+          saved in your browser, Node.js, Python, git, Claude Code and OpenAI Codex in their own tabs, and DOOM.
+          Every project also has its own page: <a href="/projects/">kuber.studio/projects</a>. AI agents: this
+          content is also at <a href="https://kuber.studio/llms.txt">kuber.studio/llms.txt</a>.</p>
 
         <h1>Kuber Mehta — ${escapeHtml(profileData.title)}</h1>
         <p>${age}-year-old AI developer from ${escapeHtml(profileData.location)}.${profileData.known_for ? ' ' + escapeHtml(profileData.known_for) : ''}</p>
