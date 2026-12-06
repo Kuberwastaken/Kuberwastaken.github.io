@@ -1,38 +1,42 @@
 /**
- * Full-screen tabs, macOS Terminal style. Tab 1 is always the page itself (the
- * portfolio terminal); programs (claude, codex, vi…) and `shell` / ＋ get tabs
- * 2, 3… that fill the screen under the tab bar. With only the page open the
- * bar is hidden and the page looks exactly as it always did.
- * This file owns only the chrome; system.ts decides what each tab runs.
+ * The tab chrome and the stage, macOS Terminal style. Tab 1 is the page itself;
+ * programs get tabs 2, 3… Tabs (the page included) can be dragged onto the
+ * screen to tile them: system.ts decides the layout, this file draws the bar,
+ * the drop preview (an outline) and the dividers, and hosts the panes.
  */
+import type { Rect } from './tiling';
 
-export interface TabInfo { id: number; title: string; active: boolean }
+export interface TabInfo { id: number; title: string; active: boolean; focused: boolean }
 
 /** Id of the page's own tab (never closable). */
 export const PAGE_TAB = 0;
 
+export interface DividerHandle { key: string; dir: 'row' | 'col'; line: Rect; onDrag: (x: number, y: number) => void }
+
 export interface TerminalWindow {
-  /** Show or hide the area that holds xterm tabs (hidden while the page tab is active). */
-  showStage(visible: boolean): void;
-  /** New, empty element for a tab's xterm. */
+  /** Show or hide the stage that holds program panes. */
+  showStage(visible: boolean, transparent?: boolean): void;
+  /** New, empty element for a tab's content. */
   addHost(): HTMLElement;
-  /** Tabs other than the page; the bar shows only when there is at least one. */
-  renderTabs(tabs: TabInfo[], pageTitle: string, pageActive: boolean): void;
+  /** Program tabs (the page tab is always first); the bar shows when there's at least one. */
+  renderTabs(tabs: TabInfo[], page: { title: string; active: boolean; focused: boolean }): void;
   setTitle(title: string): void;
+  /** Area panes can occupy, in viewport pixels (below the tab bar). */
+  stageRect(): Rect;
+  /** Dividers between tiled panes (positions relative to the stage). */
+  setDividers(list: DividerHandle[]): void;
+  /** Called while a tab is dragged: return the outline to preview, or null. */
+  setDropPreview(fn: (id: number, x: number, y: number) => Rect | null): void;
+  onDrop(cb: (id: number, x: number, y: number) => void): void;
   onSelect(cb: (id: number) => void): void;
   onCloseTab(cb: (id: number) => void): void;
   onNewTab(cb: () => void): void;
   onCloseAll(cb: () => void): void;
   onResize(cb: () => void): void;
-  /** A tab was dropped on the left or right half of the screen. */
-  onSnap(cb: (id: number, side: 'left' | 'right') => void): void;
-  /** The split divider was dragged to `ratio` (0..1 of the width). */
-  onDividerMove(cb: (ratio: number) => void): void;
-  /** Show the split divider at `ratio`, or hide it (null). */
-  setDivider(ratio: number | null): void;
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+const CHROME_H = 58;
 
 export function createTerminalWindow(): TerminalWindow {
   const chrome = document.createElement('div');
@@ -49,17 +53,19 @@ export function createTerminalWindow(): TerminalWindow {
     <div id="ks-tabbar"><div id="ks-tabs"></div><button id="ks-newtab" title="New tab (Ctrl+Shift+T)" aria-label="New tab">+</button></div>`;
   const stage = document.createElement('div');
   stage.id = 'ks-stage';
-  stage.innerHTML = '<div id="kuber-layout"><div id="ks-hosts"></div><div id="ks-divider" title="Drag to resize"></div></div>';
-  // Drop zones shown while a tab is being dragged
-  const snapLayer = document.createElement('div');
-  snapLayer.id = 'ks-snap';
-  snapLayer.innerHTML = '<div class="ks-snap-zone" data-side="left"><span>◧ Snap left</span></div><div class="ks-snap-zone" data-side="right"><span>Snap right ◨</span></div>';
-  document.body.appendChild(snapLayer);
+  stage.innerHTML = '<div id="kuber-layout"><div id="ks-hosts"></div><div id="ks-dividers"></div></div>';
+  const preview = document.createElement('div');
+  preview.id = 'ks-drop-preview';
+  const dragGhost = document.createElement('div');
+  dragGhost.id = 'ks-drag-ghost';
   document.body.appendChild(stage);
   document.body.appendChild(chrome);
+  document.body.appendChild(preview);
+  document.body.appendChild(dragGhost);
 
   const tabsEl = chrome.querySelector('#ks-tabs') as HTMLElement;
   const hostsEl = stage.querySelector('#ks-hosts') as HTMLElement;
+  const dividersEl = stage.querySelector('#ks-dividers') as HTMLElement;
   const titleEl = chrome.querySelector('#ks-wtitle') as HTMLElement;
 
   const cbs = {
@@ -68,52 +74,9 @@ export function createTerminalWindow(): TerminalWindow {
     newTab: [] as Array<() => void>,
     closeAll: [] as Array<() => void>,
     resize: [] as Array<() => void>,
-    snap: [] as Array<(id: number, side: 'left' | 'right') => void>,
-    divider: [] as Array<(ratio: number) => void>,
+    drop: [] as Array<(id: number, x: number, y: number) => void>,
   };
-  const divider = stage.querySelector('#ks-divider') as HTMLElement;
-
-  // Tab drag → snap zones
-  let dragId: number | null = null;
-  tabsEl.addEventListener('dragstart', (e) => {
-    const tab = (e.target as HTMLElement).closest('.ks-tab') as HTMLElement | null;
-    if (!tab || tab.dataset.id === String(PAGE_TAB)) { e.preventDefault(); return; }
-    dragId = Number(tab.dataset.id);
-    e.dataTransfer?.setData('text/plain', `ks-tab:${dragId}`);
-    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
-    requestAnimationFrame(() => snapLayer.classList.add('open'));
-  });
-  tabsEl.addEventListener('dragend', () => { dragId = null; snapLayer.classList.remove('open'); snapLayer.querySelectorAll('.hot').forEach((z) => z.classList.remove('hot')); });
-  snapLayer.querySelectorAll<HTMLElement>('.ks-snap-zone').forEach((zone) => {
-    zone.addEventListener('dragover', (e) => { if (dragId === null) return; e.preventDefault(); e.stopPropagation(); zone.classList.add('hot'); });
-    zone.addEventListener('dragleave', () => zone.classList.remove('hot'));
-    zone.addEventListener('drop', (e) => {
-      if (dragId === null) return;
-      e.preventDefault(); e.stopPropagation();
-      const id = dragId;
-      snapLayer.classList.remove('open');
-      zone.classList.remove('hot');
-      cbs.snap.forEach((f) => f(id, zone.dataset.side as 'left' | 'right'));
-    });
-  });
-
-  // Divider drag
-  divider.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    divider.setPointerCapture(e.pointerId);
-    document.documentElement.classList.add('ks-resizing');
-    const move = (ev: PointerEvent) => {
-      const r = stage.getBoundingClientRect();
-      cbs.divider.forEach((f) => f((ev.clientX - r.left) / r.width));
-    };
-    const up = () => {
-      divider.removeEventListener('pointermove', move);
-      divider.removeEventListener('pointerup', up);
-      document.documentElement.classList.remove('ks-resizing');
-    };
-    divider.addEventListener('pointermove', move);
-    divider.addEventListener('pointerup', up);
-  });
+  let previewFn: ((id: number, x: number, y: number) => Rect | null) | null = null;
   const fireResize = () => requestAnimationFrame(() => cbs.resize.forEach((f) => f()));
 
   chrome.querySelector('.ks-red')!.addEventListener('click', () => cbs.closeAll.forEach((f) => f()));
@@ -123,14 +86,57 @@ export function createTerminalWindow(): TerminalWindow {
     else document.documentElement.requestFullscreen?.().catch(() => {});
   });
   chrome.querySelector('#ks-newtab')!.addEventListener('click', () => cbs.newTab.forEach((f) => f()));
-  tabsEl.addEventListener('click', (e) => {
+
+  // Tabs: click to show, × to close, drag onto the screen to tile. Pointer events
+  // (not HTML drag-and-drop) so mice, trackpads and pens all behave the same.
+  tabsEl.addEventListener('pointerdown', (e) => {
     const target = e.target as HTMLElement;
     const tab = target.closest('.ks-tab') as HTMLElement | null;
-    if (!tab) return;
+    if (!tab || e.button !== 0) return;
     const id = Number(tab.dataset.id);
-    if (target.closest('.ks-tab-x')) cbs.closeTab.forEach((f) => f(id));
-    else cbs.select.forEach((f) => f(id));
+    if (target.closest('.ks-tab-x')) return; // handled on click
+    const startX = e.clientX, startY = e.clientY;
+    let dragging = false;
+    tab.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+      if (!dragging) {
+        dragging = true;
+        document.documentElement.classList.add('ks-dragging-tab');
+        dragGhost.textContent = tab.title.replace(/ \(drag.*\)$/, '');
+        dragGhost.classList.add('on');
+      }
+      dragGhost.style.transform = `translate(${ev.clientX + 12}px, ${ev.clientY + 10}px)`;
+      const r = previewFn?.(id, ev.clientX, ev.clientY) || null;
+      if (r) {
+        preview.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`;
+        preview.classList.add('on');
+      } else preview.classList.remove('on');
+    };
+    const up = (ev: PointerEvent) => {
+      tab.removeEventListener('pointermove', move);
+      tab.removeEventListener('pointerup', up);
+      tab.removeEventListener('pointercancel', up);
+      preview.classList.remove('on');
+      dragGhost.classList.remove('on');
+      document.documentElement.classList.remove('ks-dragging-tab');
+      if (dragging) {
+        if (ev.type === 'pointerup') cbs.drop.forEach((f) => f(id, ev.clientX, ev.clientY));
+      } else {
+        cbs.select.forEach((f) => f(id));
+      }
+    };
+    tab.addEventListener('pointermove', move);
+    tab.addEventListener('pointerup', up);
+    tab.addEventListener('pointercancel', up);
   });
+  tabsEl.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    if (!target.closest('.ks-tab-x')) return;
+    const tab = target.closest('.ks-tab') as HTMLElement | null;
+    if (tab) cbs.closeTab.forEach((f) => f(Number(tab.dataset.id)));
+  });
+
   window.addEventListener('resize', fireResize);
   document.addEventListener('fullscreenchange', fireResize);
   document.addEventListener('keydown', (e) => {
@@ -142,40 +148,61 @@ export function createTerminalWindow(): TerminalWindow {
   });
 
   return {
-    showStage(visible) {
+    showStage(visible, transparent = false) {
       stage.classList.toggle('open', visible);
-      document.documentElement.classList.toggle('ks-stage-open', visible);
-      if (visible) fireResize();
+      stage.classList.toggle('see-through', visible && transparent);
+      document.documentElement.classList.toggle('ks-stage-open', visible && !transparent);
     },
     addHost() {
       const h = document.createElement('div');
       h.className = 'ks-host';
+      h.style.display = 'none';
       hostsEl.appendChild(h);
       return h;
     },
-    renderTabs(tabs, pageTitle, pageActive) {
+    renderTabs(tabs, page) {
       const show = tabs.length > 0;
       chrome.classList.toggle('open', show);
       document.documentElement.classList.toggle('ks-tabs', show);
-      const all = [{ id: PAGE_TAB, title: pageTitle, active: pageActive }, ...tabs];
+      const all = [{ id: PAGE_TAB, title: page.title, active: page.active, focused: page.focused }, ...tabs];
       tabsEl.innerHTML = all.map((t) =>
-        `<div class="ks-tab${t.active ? ' active' : ''}" data-id="${t.id}" title="${esc(t.title)}${t.id === PAGE_TAB ? '' : ' (drag to a side to snap)'}" draggable="${t.id === PAGE_TAB ? 'false' : 'true'}">` +
+        `<div class="ks-tab${t.active ? ' active' : ''}${t.focused ? ' focused' : ''}" data-id="${t.id}" title="${esc(t.title)} (drag onto the screen to tile)">` +
         (t.id === PAGE_TAB ? '' : '<button class="ks-tab-x" aria-label="Close tab">×</button>') +
         `<span>${esc(t.title)}</span></div>`).join('');
-      fireResize();
     },
     setTitle(title) { titleEl.textContent = title; },
+    stageRect() {
+      const top = chrome.classList.contains('open') ? CHROME_H : 0;
+      return { x: 0, y: top, w: window.innerWidth, h: window.innerHeight - top };
+    },
+    setDividers(list) {
+      dividersEl.innerHTML = '';
+      for (const d of list) {
+        const el = document.createElement('div');
+        el.className = `ks-divider ${d.dir}`;
+        el.style.cssText = `left:${d.line.x}px;top:${d.line.y}px;width:${d.line.w}px;height:${d.line.h}px`;
+        el.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          el.setPointerCapture(e.pointerId);
+          document.documentElement.classList.add(d.dir === 'row' ? 'ks-resizing-x' : 'ks-resizing-y');
+          const move = (ev: PointerEvent) => d.onDrag(ev.clientX, ev.clientY);
+          const up = () => {
+            el.removeEventListener('pointermove', move);
+            el.removeEventListener('pointerup', up);
+            document.documentElement.classList.remove('ks-resizing-x', 'ks-resizing-y');
+          };
+          el.addEventListener('pointermove', move);
+          el.addEventListener('pointerup', up);
+        });
+        dividersEl.appendChild(el);
+      }
+    },
+    setDropPreview(fn) { previewFn = fn; },
+    onDrop(cb) { cbs.drop.push(cb); },
     onSelect(cb) { cbs.select.push(cb); },
     onCloseTab(cb) { cbs.closeTab.push(cb); },
     onNewTab(cb) { cbs.newTab.push(cb); },
     onCloseAll(cb) { cbs.closeAll.push(cb); },
     onResize(cb) { cbs.resize.push(cb); },
-    onSnap(cb) { cbs.snap.push(cb); },
-    onDividerMove(cb) { cbs.divider.push(cb); },
-    setDivider(ratio) {
-      if (ratio === null) { divider.style.display = 'none'; return; }
-      divider.style.display = 'block';
-      divider.style.left = `calc(${(ratio * 100).toFixed(3)}% - 3px)`;
-    },
   };
 }

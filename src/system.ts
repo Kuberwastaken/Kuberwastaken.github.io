@@ -88,6 +88,7 @@ import { getKuberOrigin } from './utils/kuber-origin';
 
 import { installSystemTheme } from './system-theme';
 import { createTerminalWindow, PAGE_TAB } from './terminal-window';
+import { type TileNode, type Rect, type Side, leaf, leafIds, contains, removeLeaf, replaceLeaf, swapLeaves, splitAt, computeLayout, setRatio, half } from './tiling';
 
 /**
  * Register a command in both the CommandRegistry (for execution) and
@@ -421,83 +422,145 @@ export async function bootSystem(): Promise<SystemHandle> {
   let tabSeq = 0;
 
   const PAGE_TITLE = 'kuber@profile';
-  /** Snapped second tab shown next to `active` (null = no split). */
-  let split: Tab | null = null;
-  let splitSide: 'left' | 'right' = 'right';
-  let splitRatio = 0.5;
+  // Tiling: which tabs are on screen and how they're arranged (tab 1, the page,
+  // is a pane like any other). `focused` gets the keyboard.
+  let tree: TileNode = leaf(PAGE_TAB);
+  let focused = PAGE_TAB;
+  let lastPanes = new Map<number, Rect>();
+
+  const tabById = (id: number) => tabs.find((t) => t.id === id);
+  const titleOf = (id: number) => {
+    if (id === PAGE_TAB) return PAGE_TITLE;
+    const t = tabById(id);
+    if (!t) return '';
+    return t.term ? `${t.title} — ${t.term.term.cols}×${t.term.term.rows}` : t.title;
+  };
   const render = () => win.renderTabs(
-    tabs.map((t) => ({ id: t.id, title: t.title, active: t === active || t === split })),
-    PAGE_TITLE, active === null,
+    tabs.map((t) => ({ id: t.id, title: t.title, active: contains(tree, t.id), focused: t.id === focused })),
+    { title: PAGE_TITLE, active: contains(tree, PAGE_TAB), focused: focused === PAGE_TAB },
   );
+  const fitTab = (t: Tab) => { if (t.term) { try { t.term.fitAddon.fit(); } catch {} } };
 
-  const fitTab = (t: Tab) => {
-    if (!t.term) return;
-    try { t.term.fitAddon.fit(); } catch {}
-  };
-  const titleFor = (t: Tab) => (t.term ? `${t.title} — ${t.term.term.cols}×${t.term.term.rows}` : t.title);
-
-  /** Position every tab host: active alone, or active + split side by side. */
-  const layout = () => {
-    const pct = (n: number) => `${(n * 100).toFixed(3)}%`;
+  /** Lay out every pane, the page and the dividers from `tree`. */
+  const applyLayout = () => {
+    const root = document.documentElement;
+    const pageOnly = tree.kind === 'leaf' && tree.id === PAGE_TAB;
+    const area = win.stageRect();
+    const { panes, dividers } = computeLayout(tree, area);
+    lastPanes = panes;
+    const pageRect = panes.get(PAGE_TAB);
+    const tiled = tree.kind === 'split';
+    // The page shows through the stage when it's one of several panes
+    win.showStage(!pageOnly, !!pageRect);
+    root.classList.toggle('ks-page-tiled', !!pageRect && !pageOnly);
+    root.classList.toggle('ks-tiled', tiled);
+    root.classList.toggle('ks-page-focused', tiled && focused === PAGE_TAB);
+    if (pageRect && !pageOnly) {
+      root.style.setProperty('--kp-l', `${pageRect.x}px`);
+      root.style.setProperty('--kp-t', `${pageRect.y}px`);
+      root.style.setProperty('--kp-w', `${pageRect.w}px`);
+      root.style.setProperty('--kp-h', `${pageRect.h}px`);
+    }
     for (const t of tabs) {
+      const r = panes.get(t.id);
       const st = t.host.style;
-      if (t !== active && t !== split) { st.display = 'none'; continue; }
+      if (!r) { st.display = 'none'; continue; }
       st.display = 'block';
-      if (!split || !active) { st.left = '0'; st.right = '0'; continue; }
-      const leftTab = splitSide === 'left' ? split : active;
-      if (t === leftTab) { st.left = '0'; st.right = pct(1 - splitRatio); }
-      else { st.left = pct(splitRatio); st.right = '0'; }
+      st.left = `${r.x - area.x}px`; st.top = `${r.y - area.y}px`;
+      st.width = `${r.w}px`; st.height = `${r.h}px`;
+      st.right = 'auto'; st.bottom = 'auto';
+      t.host.classList.toggle('focused', tiled && t.id === focused);
     }
-    win.setDivider(split && active ? splitRatio : null);
-    requestAnimationFrame(() => { if (active) { fitTab(active); win.setTitle(titleFor(active)); } if (split) fitTab(split); });
-  };
-
-  /** Back to tab 1, the page terminal. */
-  const activatePage = () => {
-    active = null;
-    split = null;
-    for (const t of tabs) t.host.style.display = 'none';
-    win.setDivider(null);
-    win.showStage(false);
+    win.setDividers(dividers.map((d) => ({
+      key: d.path, dir: d.dir,
+      line: { x: d.line.x - area.x, y: d.line.y - area.y, w: d.line.w, h: d.line.h },
+      onDrag: (x: number, y: number) => {
+        const ratio = d.dir === 'row' ? (x - d.area.x) / d.area.w : (y - d.area.y) / d.area.h;
+        tree = setRatio(tree, d.path, ratio);
+        applyLayout();
+      },
+    })));
     render();
-    win.setTitle(PAGE_TITLE);
-    window.dispatchEvent(new CustomEvent('ks-page-tab'));
+    win.setTitle(titleOf(focused));
+    requestAnimationFrame(() => {
+      for (const id of leafIds(tree)) { const t = tabById(id); if (t) fitTab(t); }
+      win.setTitle(titleOf(focused));
+    });
   };
 
-  const focusTab = (tab: Tab) => {
-    const term = tab.term;
-    if (!term) { tab.focus?.(); return; }
-    term.term.focus();
-    setActiveTerminal(term);
+  const focusPane = (id: number) => {
+    focused = id;
+    applyLayout();
+    requestAnimationFrame(() => {
+      if (id === PAGE_TAB) { window.dispatchEvent(new CustomEvent('ks-page-tab')); return; }
+      const t = tabById(id);
+      if (!t) return;
+      if (t.term) { t.term.term.focus(); setActiveTerminal(t.term); } else t.focus?.();
+    });
   };
 
+  /** Bring a tab on screen: focus it if visible, else show it in the focused pane. */
+  const showTab = (id: number) => {
+    if (!contains(tree, id)) tree = replaceLeaf(tree, contains(tree, focused) ? focused : leafIds(tree)[0], id);
+    focusPane(id);
+  };
+  /** A newly opened tab: full screen when nothing is tiled; when panes are
+   *  tiled, it splits the focused pane along its longer side instead of covering it. */
   const activate = (tab: Tab) => {
-    if (tab === split) { split = active; splitSide = splitSide === 'left' ? 'right' : 'left'; }
-    active = tab;
-    if (split === active) split = null;
-    win.showStage(true);
-    layout();
-    render();
-    win.setTitle(titleFor(tab));
-    requestAnimationFrame(() => { focusTab(tab); win.setTitle(titleFor(tab)); });
-  };
-
-  /** Show `tab` on one side of the screen, next to the current tab. */
-  const snap = (tab: Tab, side: 'left' | 'right') => {
-    if (!active || active === tab) {
-      // Dropped the front tab on a side: split with the most recent other tab
-      const other = [...tabs].reverse().find((t) => t !== tab);
-      if (!other) return;
-      active = other;
+    if (tree.kind === 'split' && !contains(tree, tab.id) && window.innerWidth >= 700) {
+      const target = contains(tree, focused) ? focused : leafIds(tree)[0];
+      const r = lastPanes.get(target);
+      const side: Side = r && r.h > r.w ? 'bottom' : 'right';
+      tree = splitAt(tree, target, tab.id, side);
+      focusPane(tab.id);
+      return;
     }
-    split = tab;
-    splitSide = side;
-    splitRatio = 0.5;
-    win.showStage(true);
-    layout();
-    render();
-    requestAnimationFrame(() => focusTab(tab));
+    showTab(tab.id);
   };
+  /** Yellow light / closing everything: just the page again. */
+  const activatePage = () => { tree = leaf(PAGE_TAB); focusPane(PAGE_TAB); };
+
+  // Clicking inside a pane gives it the keyboard
+  document.addEventListener('pointerdown', (e) => {
+    if (tree.kind !== 'split') return;
+    const el = e.target as HTMLElement;
+    const host = el.closest?.('.ks-host');
+    if (host) {
+      const t = tabs.find((x) => x.host === host);
+      if (t && focused !== t.id) { focused = t.id; render(); win.setTitle(titleOf(focused)); applyLayout(); }
+    } else if (el.closest?.('.terminal-container') && focused !== PAGE_TAB) {
+      focused = PAGE_TAB; applyLayout();
+    }
+  }, true);
+
+  /** Where a dragged tab would land: an outer edge splits the whole screen, a
+   *  pane's edge splits that pane, its middle swaps the tab in. */
+  const tabDropTarget = (id: number, x: number, y: number): { preview: Rect; apply: () => void } | null => {
+    const area = win.stageRect();
+    if (y < area.y) return null;
+    const narrow = window.innerWidth < 700; // phones: no splits, just swap
+    const without = contains(tree, id) ? removeLeaf(tree, id) : tree;
+    const EDGE = 26;
+    if (!narrow && without && leafIds(tree).some((t) => t !== id)) {
+      const outer: Side | null = x < area.x + EDGE ? 'left' : x > area.x + area.w - EDGE ? 'right'
+        : y > area.y + area.h - EDGE ? 'bottom' : y < area.y + EDGE ? 'top' : null;
+      if (outer) return { preview: half(area, outer), apply: () => { tree = splitAt(without, null, id, outer); focusPane(id); } };
+    }
+    let hit: [number, Rect] | null = null;
+    for (const [pid, r] of lastPanes) if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) hit = [pid, r];
+    if (!hit) return null;
+    const [pid, r] = hit;
+    if (pid === id) return null;
+    const fx = (x - r.x) / r.w, fy = (y - r.y) / r.h;
+    const m = Math.min(fx, 1 - fx, fy, 1 - fy);
+    if (narrow || m > 0.28) {
+      return { preview: r, apply: () => { tree = contains(tree, id) ? swapLeaves(tree, id, pid) : replaceLeaf(tree, pid, id); focusPane(id); } };
+    }
+    const side: Side = m === fx ? 'left' : m === 1 - fx ? 'right' : m === fy ? 'top' : 'bottom';
+    return { preview: half(r, side), apply: () => { tree = splitAt(without || leaf(pid), pid, id, side); focusPane(id); } };
+  };
+  win.setDropPreview((id, x, y) => tabDropTarget(id, x, y)?.preview || null);
+  win.onDrop((id, x, y) => tabDropTarget(id, x, y)?.apply());
 
   const removeTab = (tab: Tab) => {
     const i = tabs.indexOf(tab);
@@ -505,18 +568,18 @@ export async function bootSystem(): Promise<SystemHandle> {
     tabs.splice(i, 1);
     tab.host.remove();
     if (tab.term && tab.term !== terminal) tab.term.dispose();
+    if (contains(tree, tab.id)) {
+      // Its pane closes; if it was the only one, show the newest remaining tab (or the page)
+      tree = removeLeaf(tree, tab.id) || leaf(tabs.length ? tabs[tabs.length - 1].id : PAGE_TAB);
+    }
+    if (!contains(tree, focused)) focused = leafIds(tree)[0];
     if (!tabs.length) {
-      activatePage();
+      tree = leaf(PAGE_TAB);
+      focusPane(PAGE_TAB);
       window.dispatchEvent(new CustomEvent('ks-window-closed'));
       return;
     }
-    if (split === tab) { split = null; layout(); render(); if (active) focusTab(active); return; }
-    if (active === tab) {
-      if (split) { const next = split; split = null; activate(next); return; }
-      if (i > 0) activate(tabs[i - 1]); else activatePage();
-      return;
-    }
-    render();
+    focusPane(focused);
   };
 
   /** Tab that hosts a command started from the page terminal (uses the main shell). */
@@ -612,21 +675,11 @@ export async function bootSystem(): Promise<SystemHandle> {
     return tab;
   };
 
-  win.onSelect((id) => {
-    if (id === PAGE_TAB) { activatePage(); return; }
-    const t = tabs.find((x) => x.id === id); if (t) activate(t);
-  });
+  win.onSelect((id) => showTab(id));
   win.onCloseTab((id) => { const t = tabs.find((x) => x.id === id); t?.close(); });
   win.onNewTab(() => openShellTab());
   win.onCloseAll(() => { for (const t of [...tabs]) t.close(); });
-  win.onResize(() => {
-    if (!active) return;
-    fitTab(active);
-    if (split) fitTab(split);
-    win.setTitle(titleFor(active));
-  });
-  win.onSnap((id, side) => { const t = tabs.find((x) => x.id === id); if (t) snap(t, side); });
-  win.onDividerMove((ratio) => { splitRatio = Math.min(0.85, Math.max(0.15, ratio)); layout(); });
+  win.onResize(() => applyLayout());
 
   /**
    * A tab that hosts an app instead of a terminal (DOOM, previews…).
@@ -792,7 +845,9 @@ export async function bootSystem(): Promise<SystemHandle> {
 
   // Drag files anywhere onto the page: they're written into the current
   // directory (the active shell tab's, or the page's). Folders keep their tree.
-  const dropTarget = () => (active ? active.tabShell : shell);
+  // Files land in the focused pane's folder (the page's shell when the page has focus)
+  const fileDropTab = () => (focused === PAGE_TAB ? null : tabById(focused) || null);
+  const dropTarget = () => fileDropTab()?.tabShell || shell;
   document.addEventListener('dragover', (e) => {
     if (!e.dataTransfer?.types?.includes('Files')) return;
     e.preventDefault();
@@ -821,7 +876,8 @@ export async function bootSystem(): Promise<SystemHandle> {
     }
     if (written.length) {
       window.dispatchEvent(new CustomEvent('ks-files-dropped', { detail: { paths: written, cwd: target.cwd } }));
-      if (active?.term) active.term.writeOutput(`\r\n\x1b[32m✓\x1b[0m uploaded ${written.map((p) => p.split('/').pop()).join(', ')}\r\n`);
+      const ft = fileDropTab();
+      if (ft?.term) ft.term.writeOutput(`\r\n\x1b[32m✓\x1b[0m uploaded ${written.map((p) => p.split('/').pop()).join(', ')}\r\n`);
     }
   });
 

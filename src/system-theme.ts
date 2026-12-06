@@ -65,20 +65,34 @@ html.ks-tabs .terminal-container { margin-top: 58px; height: calc(100vh - 58px);
 html.ks-tabs #ks-stage { top: 58px; }
 #ks-stage.open { display: flex; }
 html.ks-stage-open, html.ks-stage-open body { overflow: hidden; }
-#kuber-layout { flex: 1; min-height: 0; display: flex; flex-direction: row; }
-#ks-hosts { flex: 1; min-width: 0; position: relative; }
-#ks-divider { display: none; position: absolute; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 2; touch-action: none; }
-#ks-divider::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: rgba(255,235,205,.18); }
-#ks-divider:hover::after, html.ks-resizing #ks-divider::after { background: #5abb9a; width: 2px; }
-html.ks-resizing, html.ks-resizing * { cursor: col-resize !important; user-select: none !important; }
-#kuber-layout { position: relative; }
-#ks-snap { position: fixed; left: 0; right: 0; bottom: 0; top: 58px; z-index: 2147483002; display: none; gap: 10px; padding: 10px; }
-#ks-snap.open { display: flex; }
-.ks-snap-zone { flex: 1; border: 2px dashed rgba(255,235,205,.25); border-radius: 10px; display: flex; align-items: center; justify-content: center;
-  color: rgba(255,235,205,.6); font: 14px ${SITE_FONT}; background: rgba(0,0,0,.35); transition: background .1s ease, border-color .1s ease; }
-.ks-snap-zone.hot { border-color: #5abb9a; background: rgba(90,187,154,.15); color: #5abb9a; }
-.ks-tab[draggable="true"] { cursor: grab; }
-.ks-host { position: absolute; top: 0; bottom: 0; left: 0; right: 0; padding: 8px 6px 6px 14px; }
+#kuber-layout { flex: 1; min-height: 0; position: relative; }
+#ks-hosts { position: absolute; inset: 0; }
+/* Tiling: the page can be one of the panes; the stage lets it show through */
+#ks-stage.see-through { background: transparent; pointer-events: none; }
+#ks-stage.see-through .ks-host, #ks-stage.see-through .ks-divider { pointer-events: auto; }
+html.ks-page-tiled .terminal-container { position: fixed !important; left: var(--kp-l); top: var(--kp-t) !important;
+  width: var(--kp-w) !important; height: var(--kp-h) !important; margin: 0 !important; max-width: none !important; }
+html.ks-tiled .ks-host.focused, html.ks-page-focused .terminal-container { box-shadow: inset 0 0 0 1px rgba(90,187,154,.55); }
+#ks-dividers { position: absolute; inset: 0; pointer-events: none; }
+.ks-divider { position: absolute; pointer-events: auto; z-index: 3; touch-action: none; }
+.ks-divider.row { cursor: col-resize; } .ks-divider.col { cursor: row-resize; }
+.ks-divider::after { content: ''; position: absolute; background: rgba(255,235,205,.16); }
+.ks-divider.row::after { top: 0; bottom: 0; left: 2px; width: 2px; } .ks-divider.col::after { left: 0; right: 0; top: 2px; height: 2px; }
+.ks-divider:hover::after, html.ks-resizing-x .ks-divider.row::after, html.ks-resizing-y .ks-divider.col::after { background: #5abb9a; }
+html.ks-resizing-x, html.ks-resizing-x * { cursor: col-resize !important; user-select: none !important; }
+html.ks-resizing-y, html.ks-resizing-y * { cursor: row-resize !important; user-select: none !important; }
+/* Dragging a tab: an outline shows where it will land (no text) */
+#ks-drop-preview { position: fixed; display: none; z-index: 2147483003; pointer-events: none; box-sizing: border-box;
+  border: 2px solid #5abb9a; border-radius: 8px; background: rgba(90,187,154,.08);
+  transition: left .09s ease, top .09s ease, width .09s ease, height .09s ease; }
+#ks-drop-preview.on { display: block; }
+#ks-drag-ghost { position: fixed; left: 0; top: 0; display: none; z-index: 2147483004; pointer-events: none; padding: 3px 10px;
+  border-radius: 6px; background: #1c1b19; color: #ffebcd; font: 12px ${SITE_FONT}; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+#ks-drag-ghost.on { display: block; }
+html.ks-dragging-tab, html.ks-dragging-tab * { cursor: grabbing !important; user-select: none !important; }
+.ks-tab { cursor: grab; touch-action: none; }
+.ks-tab.focused { color: #ffebcd; }
+.ks-host { position: absolute; box-sizing: border-box; padding: 8px 6px 6px 14px; background: #000; }
 .ks-host > .ks-xterm-host, .ks-xterm-host { width: 100%; height: 100%; }
 .ks-parking { position: fixed; left: -10000px; top: 0; width: 960px; height: 600px; visibility: hidden; pointer-events: none; }
 .ks-host .xterm, .ks-xterm-host .xterm { height: 100%; }
