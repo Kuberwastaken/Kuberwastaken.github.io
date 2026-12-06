@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import projectsBase from '../data/projects.json';
+import { pageWidth, onPageResize } from '../utils/page-width';
 
 // Convert simple markdown links and newlines in descriptions to safe HTML
 const formatDescriptionToHtml = (raw) => {
@@ -176,11 +177,11 @@ const MobileProjectsCarousel = () => {
         </>
       )}
       <style>{`
-        @media (max-width: 700px) {
+        @container page (max-width: 700px) {
           .mobile-projects-list { display: block; }
           .project-masonry-card, .projects-grid { display: none !important; }
         }
-        @media (min-width: 701px) {
+        @container page (min-width: 701px) {
           .mobile-projects-list { display: none !important; }
         }
         .mobile-projects-list {
@@ -264,15 +265,16 @@ const ProjectsMasonry = () => {
   const [columns, setColumns] = useState(3);
 
   useEffect(() => {
+    // Columns follow the page's width (smaller than the window when tiled)
     const updateColumns = () => {
-      if (window.innerWidth <= 900) setColumns(1);
-      else if (window.innerWidth <= 1300) setColumns(2);
+      const w = pageWidth();
+      if (w <= 900) setColumns(1);
+      else if (w <= 1300) setColumns(2);
       else setColumns(3);
     };
 
     updateColumns();
-    window.addEventListener('resize', updateColumns);
-    return () => window.removeEventListener('resize', updateColumns);
+    return onPageResize(updateColumns);
   }, []);
 
   const toColumns = (list) => {
@@ -549,12 +551,12 @@ const ProjectsMasonry = () => {
           0% { background-position: 0% 0%; }
           100% { background-position: 100% 100%; }
         }
-        @media (max-width: 900px) {
+        @container page (max-width: 900px) {
           .project-iframe-container, .project-iframe {
             display: none !important;
           }
         }
-        @media (max-width: 700px) {
+        @container page (max-width: 700px) {
           .project-masonry-card {
             padding: 14px 4vw !important;
             margin-bottom: 18px !important;
@@ -601,14 +603,14 @@ const ProjectsMasonry = () => {
           align-self: stretch !important;
           width: 100%;
         }
-        @media (max-width: 1300px) {
+        @container page (max-width: 1300px) {
           .bottom-row-grid { flex-wrap: wrap; }
           .bottom-row-grid > div { flex: 1 1 44%; }
         }
-        @media (max-width: 900px) {
+        @container page (max-width: 900px) {
           .bottom-row-grid > div { flex: 1 1 100%; }
         }
-        @media (max-width: 700px) {
+        @container page (max-width: 700px) {
           .archive-heading { display: none; }
           .bottom-row-grid { display: none !important; }
         }

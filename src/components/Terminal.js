@@ -11,6 +11,7 @@ import HelpCommands from './HelpCommands';
 import ProjectsMasonry from '../constants/projectsContent';
 import { getSystem, preloadSystem } from '../utils/system-loader';
 import { ansiToHtml } from '../utils/ansi';
+import { pageWidth, onPageResize } from '../utils/page-width';
 
 // Lazy load heavy game components
 const Calculator = lazy(() => import('./Calculator/Calculator'));
@@ -692,24 +693,21 @@ const Terminal = () => {
   }, []);
 
   useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth <= 768);
-    };
-
-    window.addEventListener('resize', handleResize);
+    // The page's own width: smaller than the window when it's a tiled pane
+    const handleResize = () => setIsMobile(pageWidth() <= 768);
     handleResize();
-
-    return () => {
-      window.removeEventListener('resize', handleResize);
-    };
+    return onPageResize(handleResize);
   }, []);
 
   useEffect(() => {
     const welcomeMessage = `
       <div style="margin-bottom: 20px;">
       <div class="welcome-banner">
-      <pre style="color: #5abb9a;">
-    ${isMobile ? banners.small : banners.large}
+      <pre class="banner-large" style="color: #5abb9a;">
+    ${banners.large}
+      </pre>
+      <pre class="banner-small" style="color: #5abb9a;">
+    ${banners.small}
       </pre>
       </div>
       <div style="margin: 20px 0;">

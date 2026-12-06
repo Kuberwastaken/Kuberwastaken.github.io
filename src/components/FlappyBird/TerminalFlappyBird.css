@@ -58,7 +58,7 @@
     background-color: #5abb9a;
 }
 
-@media (max-width: 480px) {
+@container page (max-width: 480px) {
     .scoreboard {
         font-size: 8px;
     }
@@ -83,7 +83,7 @@
     }
 }
 
-@media (max-width: 768px) {
+@container page (max-width: 768px) {
     .game-area {
         max-width: 90%;
         height: 250px;

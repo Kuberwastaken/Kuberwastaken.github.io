@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import './TerminalFlappyBird.css';
+import { pageWidth } from '../../utils/page-width';
 
 const TerminalFlappyBird = () => {
   const [birdPosition, setBirdPosition] = useState(125); // Adjusted initial position for mobile
@@ -10,7 +11,7 @@ const TerminalFlappyBird = () => {
   const [velocity, setVelocity] = useState(0);
   const [pipes, setPipes] = useState([]);
 
-  const isMobile = window.innerWidth <= 768;
+  const isMobile = pageWidth() <= 768;
   const GRAVITY = isMobile ? 0.4 : 0.8; // Adjusted gravity for mobile
   const JUMP_FORCE = isMobile ? -6 : -12; // Adjusted jump force for mobile
   const PIPE_SPEED = 4;

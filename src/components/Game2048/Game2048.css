@@ -175,7 +175,7 @@ button:hover {
 }
 
 /* Responsive adjustments */
-@media (max-width: 600px) {
+@container page (max-width: 600px) {
   .scoreboard {
     font-size: 16px;
   }

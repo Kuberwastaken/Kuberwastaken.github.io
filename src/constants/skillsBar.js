@@ -95,7 +95,7 @@ const generateSkillsHTML = () => {
   transform: translateY(0);
 }
 
-@media (max-width: 600px) {
+@container page (max-width: 600px) {
   .skill-row {
     flex-direction: column;
     gap: 0;

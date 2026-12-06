@@ -194,7 +194,7 @@
 }
 
 /* Mobile Responsiveness */
-@media (max-width: 768px) {
+@container page (max-width: 768px) {
   .qr-generator {
     padding: 15px;
     margin: 10px;
@@ -232,7 +232,7 @@
   }
 }
 
-@media (max-width: 480px) {
+@container page (max-width: 480px) {
   .qr-generator {
     padding: 12px;
     margin: 5px;
