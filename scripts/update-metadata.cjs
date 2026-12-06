@@ -1402,116 +1402,75 @@ function updateAppRoutes() {
   console.log(`✅ App routes served as real pages: ${APP_ROUTES.map(r => '/' + r).join(', ')}`);
 }
 
-function updateSitemap() {
-  const currentDate = new Date().toISOString().split('T')[0];
-  const baseUrl = 'https://kuber.studio';
+/** Last commit date (YYYY-MM-DD) touching any of `paths`, or null outside git. */
+function gitDate(paths) {
+  try {
+    const { execFileSync } = require('child_process');
+    const out = execFileSync('git', ['log', '-1', '--format=%cs', '--', ...paths], {
+      cwd: path.join(__dirname, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(out) ? out : null;
+  } catch {
+    return null;
+  }
+}
 
-  // 1. Static Routes
-  const staticRoutes = [
-    { loc: '/', priority: '1.0', changefreq: 'weekly' },
-    { loc: '/llms.txt', priority: '0.9', changefreq: 'weekly' },
-    // A sitemap lists pages, not other sitemaps — the blog's sitemap is declared
-    // in robots.txt instead. Link the blog itself and its machine-readable index.
-    { loc: 'https://kuber.studio/blog/', priority: '0.9', changefreq: 'weekly' },
-    { loc: 'https://kuber.studio/blog/llms.txt', priority: '0.8', changefreq: 'weekly' },
-    { loc: '/profile.json', priority: '0.8', changefreq: 'weekly' },
-    { loc: '/profile.md', priority: '0.8', changefreq: 'weekly' },
+/**
+ * sitemap.xml: real pages on kuber.studio only. No #/ routes (search engines
+ * drop the fragment, so they're all the homepage), no other hosts (subdomains
+ * need their own sitemaps), no .txt/.json (linked from <head> instead).
+ * lastmod is the date the page's source last changed; omitted when unknown.
+ */
+function updateSitemap() {
+  const base = 'https://kuber.studio';
+  const homeDate = gitDate(['index.html', 'src', 'public', 'scripts/update-metadata.cjs']);
+  const projectsDate = gitDate(['src/data/projects.json', 'scripts/update-metadata.cjs']);
+
+  const urls = [
+    { loc: `${base}/`, lastmod: homeDate, images: [
+      { loc: `${base}/kuber-mehta.jpg`, title: 'Kuber Mehta' },
+      { loc: `${base}/embed-image.png`, title: "kuber.studio — Kuber Mehta's terminal website" },
+    ] },
+    { loc: `${base}/projects/`, lastmod: projectsDate },
+    ...projectsData.map(p => ({ loc: `${base}/projects/${projectSlug(p.title)}/`, lastmod: projectsDate })),
+    { loc: `${base}/tos`, lastmod: gitDate(['src/components/ToS.js']) },
+    { loc: `${base}/blog/` },
   ];
 
-  // 2. Hash Routes (Commands)
-  const hashRoutes = [
-    'who', 'projects', 'skills', 'misc',
-    'misc/calculator', 'misc/qr-generator', 'misc/password-generator', 'misc/github-feed', 'misc/neofetch',
-    'games', 'games/snake', 'games/tetris', 'games/2048', 'games/flappybird', 'games/gameoflife'
-  ].map(route => ({
-    loc: `/#/${route}`,
-    priority: '0.7',
-    changefreq: 'monthly'
-  }));
-
-  // 3. Project Routes (Subdomains or paths)
-  const projectRoutes = [];
-  projectsData.forEach(project => {
-    if (project.website) {
-      // Check if it's a subdomain of kuber.studio or a path
-      if (project.website.includes('kuber.studio')) {
-        // Skip blog as it's handled in staticRoutes with a specific sitemap link
-        if (project.website.includes('/blog')) return;
-
-        projectRoutes.push({
-          loc: project.website,
-          priority: '0.7',
-          changefreq: 'monthly'
-        });
-      }
-    }
+  // Project sites hosted under kuber.studio paths (e.g. /planethunt/); subdomains are other hosts
+  projectsData.forEach(p => {
+    if (!p.website) return;
+    let u;
+    try { u = new URL(p.website); } catch { return; }
+    if (u.hostname !== 'kuber.studio' || u.pathname === '/' || u.pathname.startsWith('/blog')) return;
+    urls.push({ loc: `${base}${u.pathname.endsWith('/') ? u.pathname : u.pathname + '/'}` });
   });
 
-  // Combine all routes
-  const allRoutes = [...staticRoutes, ...hashRoutes, ...projectRoutes];
-  const uniqueRoutes = [];
-  const seenUrls = new Set();
+  const seen = new Set();
+  const unique = urls.filter(u => (seen.has(u.loc) ? false : seen.add(u.loc)));
+  const xmlEsc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-  allRoutes.forEach(route => {
-    let url = route.loc;
-    if (!url.startsWith('http')) {
-      url = baseUrl + url;
-    }
-
-    // Normalize URL for deduplication (remove trailing slash)
-    const normalizedUrl = url.endsWith('/') ? url.slice(0, -1) : url;
-
-    if (!seenUrls.has(normalizedUrl)) {
-      seenUrls.add(normalizedUrl);
-
-      // Use the original URL for the sitemap
-      uniqueRoutes.push({ ...route, loc: url });
-    }
-  });
-
-  // Generate XML
-  let sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:mobile="http://www.google.com/schemas/sitemap-mobile/1.0" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">`;
-
-  uniqueRoutes.forEach(route => {
-    const url = route.loc;
-
-    // Add image for root
-    let imageXml = '';
-    if (route.loc === '/' || route.loc === 'https://kuber.studio/') {
-      imageXml = `
+  const body = unique.map(u => {
+    const images = (u.images || []).map(img => `
     <image:image>
-      <image:loc>https://kuber.studio/embed-image.png</image:loc>
-      <image:title>Kuber Mehta - AI Developer Portfolio</image:title>
-      <image:caption>Interactive terminal-style portfolio showcasing AI development projects and skills</image:caption>
-    </image:image>
-    <image:image>
-      <image:loc>https://kuber.studio/Portfolio-gif.gif</image:loc>
-      <image:title>Portfolio Demo Animation</image:title>
-      <image:caption>Animated demonstration of terminal-based portfolio interface</image:caption>
-    </image:image>`;
-    }
-
-    sitemapXml += `
-  <url>
-    <loc>${url}</loc>
-    <lastmod>${currentDate}</lastmod>
-    <changefreq>${route.changefreq}</changefreq>
-    <priority>${route.priority}</priority>${imageXml}
+      <image:loc>${xmlEsc(img.loc)}</image:loc>
+      <image:title>${xmlEsc(img.title)}</image:title>
+    </image:image>`).join('');
+    return `  <url>
+    <loc>${xmlEsc(u.loc)}</loc>${u.lastmod ? `
+    <lastmod>${u.lastmod}</lastmod>` : ''}${images}
   </url>`;
-  });
+  }).join('\n');
 
-  sitemapXml += `
-</urlset>`;
+  const sitemapXml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+${body}
+</urlset>
+`;
 
-  // Write to both public and build directories
-  const publicPath = path.join(__dirname, '../public/sitemap.xml');
+  fs.writeFileSync(path.join(__dirname, '../public/sitemap.xml'), sitemapXml);
+  console.log(`✅ Updated public/sitemap.xml (${unique.length} URLs)`);
   const buildPath = path.join(__dirname, '../build/sitemap.xml');
-
-  fs.writeFileSync(publicPath, sitemapXml);
-  console.log('✅ Updated public/sitemap.xml');
-
-  // Also update build directory if it exists
   if (fs.existsSync(path.dirname(buildPath))) {
     fs.writeFileSync(buildPath, sitemapXml);
     console.log('✅ Updated build/sitemap.xml');
