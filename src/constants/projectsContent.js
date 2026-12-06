@@ -566,7 +566,7 @@ const ProjectsMasonry = () => {
         }
         @media (max-width: 700px) {
           .archive-heading { display: none; }
-          .bottom-row-grid { display: none; }
+          .bottom-row-grid { display: none !important; }
         }
       `}</style>
       <MobileProjectsCarousel />
