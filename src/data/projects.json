@@ -32,7 +32,7 @@
     },
     {
         "title": "Kindle AI Usage Display",
-        "description": "Jailbroke a 10-year-old Kindle with Codex and turned its lock screen into an always-on e-ink dashboard tracking AI usage across all my devices and subscriptions. [Ranked #1 on OpenAI's You can just build things](https://youcanjustbuildthings.openai.chatgpt.site/projects/submission-8133b4dec277fe58e2c3e0a3bc317fa1a2e33b28e9035bba9bd2a73612241224).",
+        "description": "Jailbroke a 10-year-old Kindle with Codex and turned its lock screen into an always-on e-ink dashboard tracking AI usage across all my devices and subscriptions.\n\nFeatured by OpenAI as the #1 hardware feature in [You can just build things](https://youcanjustbuildthings.openai.chatgpt.site/projects/submission-8133b4dec277fe58e2c3e0a3bc317fa1a2e33b28e9035bba9bd2a73612241224) (with hardware).",
         "website": "https://youcanjustbuildthings.openai.chatgpt.site/projects/submission-8133b4dec277fe58e2c3e0a3bc317fa1a2e33b28e9035bba9bd2a73612241224",
         "github": "https://github.com/Kuberwastaken/kindle-ai-usage",
         "previewImg": "/images/kuberwastaken-kindle-ai-usage.jpg",
@@ -252,6 +252,15 @@
         "extra": []
     },
     {
+        "title": "Internet on Fire",
+        "description": "A central, community-maintained tracker of the week's and month's cybersecurity and AI incidents: what happened, what is exposed, how to fix it, and how vendors responded, all evidence-labelled and timestamped, with day and week share links and PR-based contributions.",
+        "website": "https://kuber.studio/internetonfire/",
+        "github": "https://github.com/Kuberwastaken/internetonfire",
+        "previewImg": "/images/kuberwastaken-internetonfire.jpg",
+        "mobilePreviewImg": "https://cdn.jsdelivr.net/gh/Kuberwastaken/Kuberwastaken.github.io/public/images/kuberwastaken-internetonfire.jpg",
+        "previewAspect": "1200 / 630"
+    },
+    {
         "title": "Sweeta",
         "description": "Remove Watermarks from Sora 2 Video Generations with LaMA inpainting.\n\nReleased with Spica to extend AI video generation endlessly, both Released <72 hours after Sora 2 release",
         "website": null,
