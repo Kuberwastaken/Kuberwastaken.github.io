@@ -87,6 +87,10 @@ body {
 }
 
 /* Terminal owner styles */
+/* Command links are real links (for crawlers and new-tab clicks) but look like
+   the plain clickable text they replaced */
+a.command-link { text-decoration: none; }
+
 .ownerTerminal {
   color: #5abb9a;
 }

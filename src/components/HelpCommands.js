@@ -3,7 +3,7 @@ import React from 'react';
 // `help`: short and clickable, in the same [command] style as the welcome screen.
 
 const cmd = (name) => (
-  <span key={name} className="command-link" data-command={name} style={{ color: '#5abb9a', cursor: 'pointer' }}>[{name}]</span>
+  <a key={name} href={`/#/${name}`} className="command-link" data-command={name} style={{ color: '#5abb9a', cursor: 'pointer' }}>[{name}]</a>
 );
 
 const row = (names) => names.map((n, i) => <React.Fragment key={n}>{i > 0 && ' '}{cmd(n)}</React.Fragment>);

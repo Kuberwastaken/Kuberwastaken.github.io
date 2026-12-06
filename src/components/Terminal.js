@@ -240,7 +240,7 @@ const Terminal = () => {
       const suggestions = getSimilarCommands(cmd);
       if (suggestions.length > 0) {
         const suggestionLinks = suggestions
-          .map(suggestion => `<span class="command-link" style="color: #5abb9a; cursor: pointer;" data-command="${suggestion}">${suggestion}</span>`)
+          .map(suggestion => `<a href="/#/${suggestion}" class="command-link" style="color: #5abb9a; cursor: pointer;" data-command="${suggestion}">${suggestion}</a>`)
           .join(', ');
         addToOutput({ type: 'output', content: `Command not found. Did you mean: ${suggestionLinks}?` });
         return;
@@ -713,7 +713,7 @@ const Terminal = () => {
       <div style="margin: 20px 0;">
       <p>Welcome to my website! (Version 1.6.9)
       <p style="margin-top: 8px;">Type <span style="color: #5abb9a;">'help'</span> to see the list of available commands.</p>
-      <p style="margin-top: 15px;"><span class="rgb-animation">NEW</span> try <span class="command-link" data-command="claude" style="color: #d97757; cursor: pointer; text-decoration: underline;">Claude Code</span> and <span class="command-link" data-command="codex" style="color: #7fb4ff; cursor: pointer; text-decoration: underline;">Codex</span> here</p>
+      <p style="margin-top: 15px;"><span class="rgb-animation">NEW</span> try <a href="/#/claude" class="command-link" data-command="claude" style="color: #d97757; cursor: pointer; text-decoration: underline;">Claude Code</a> and <a href="/#/codex" class="command-link" data-command="codex" style="color: #7fb4ff; cursor: pointer; text-decoration: underline;">Codex</a> here</p>
       </div>
       </div>`;
 
@@ -757,8 +757,13 @@ const Terminal = () => {
 
   useEffect(() => {
     const handleCommandClick = (event) => {
-      if (event.target.classList.contains('command-link')) {
-        const command = event.target.getAttribute('data-command');
+      const link = event.target.closest ? event.target.closest('.command-link') : null;
+      if (link) {
+        // Command links are real <a href="/#/cmd"> (crawlable, open in a new tab with
+        // Ctrl/⌘-click); a plain click types and runs the command here instead.
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const command = link.getAttribute('data-command');
         if (command && command.trim()) {
           simulateTyping(command.trim());
         } else {
