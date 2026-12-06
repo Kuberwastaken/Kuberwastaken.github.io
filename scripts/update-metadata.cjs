@@ -1270,6 +1270,24 @@ ${archived.map(item).join('\n')}
   console.log(`✅ Wrote ${projects.length} project pages + /projects/ index`);
 }
 
+/**
+ * App routes that need a real file on GitHub Pages so they return 200 instead of
+ * going through 404.html: a copy of the app's index.html at each path.
+ */
+const APP_ROUTES = ['tos'];
+function updateAppRoutes() {
+  const buildIndex = path.join(__dirname, '../build/index.html');
+  if (!fs.existsSync(buildIndex)) return;
+  const html = fs.readFileSync(buildIndex, 'utf8');
+  APP_ROUTES.forEach(route => {
+    const dir = path.join(__dirname, '../build', route);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'index.html'),
+      html.replace('<link rel="canonical" href="https://kuber.studio/">', `<link rel="canonical" href="https://kuber.studio/${route}">`));
+  });
+  console.log(`✅ App routes served as real pages: ${APP_ROUTES.map(r => '/' + r).join(', ')}`);
+}
+
 function updateSitemap() {
   const currentDate = new Date().toISOString().split('T')[0];
   const baseUrl = 'https://kuber.studio';
@@ -1397,6 +1415,7 @@ async function main() {
     updateSitemap();
     await updateStaticFallback(blogPosts);
     updateProjectPages();
+    updateAppRoutes();
     console.log('✅ All metadata files updated successfully!');
   } catch (error) {
     console.error('❌ Error updating metadata files:', error);

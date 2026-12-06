@@ -7,6 +7,16 @@
   <!-- Progressive enhancement: mark JS availability before first paint so the
        static no-JS fallback inside #root is never visible when the app runs -->
   <script>document.documentElement.classList.add('js')</script>
+  <!-- Deep links: 404.html sends unknown paths here as /?/path; restore the real
+       path before the app starts (spa-github-pages, MIT, github.com/rafgraph) -->
+  <script>
+    (function (l) {
+      if (l.search[1] === '/') {
+        var decoded = l.search.slice(1).split('&').map(function (s) { return s.replace(/~and~/g, '&'); }).join('?');
+        window.history.replaceState(null, null, l.pathname.slice(0, -1) + decoded + l.hash);
+      }
+    }(window.location));
+  </script>
   <style>
     /* With JS the terminal is the visible site; this copy stays in the page
        (for search engines and screen readers) but takes no space */
