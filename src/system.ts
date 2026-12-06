@@ -214,6 +214,8 @@ export async function bootSystem(): Promise<SystemHandle> {
   registerCommand(commands, claudeCmd, 'src/commands/claude.ts');
   registerCommand(commands, lazyCommand('codex', 'Run OpenAI Codex (ChatGPT plan or API key)',
     () => import('./commands/codex').then(m => m.codexCmd)), 'src/commands/codex.ts');
+  registerCommand(commands, lazyCommand('ping', 'Measure round-trip time to a host (over HTTPS)',
+    () => import('./commands/ping').then(m => m.pingCmd)), 'src/commands/ping.ts');
   registerCommand(commands, lazyCommand('doom', 'Play DOOM (1993) in a tab',
     () => import('./commands/doom').then(m => m.doomCmd)), 'src/commands/doom.ts');
   registerCommand(commands, pbcopyCmd, 'src/commands/pbcopy.ts');
