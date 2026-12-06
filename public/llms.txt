@@ -376,20 +376,11 @@ Refreshing every 30 minutes with official HN and Algolia API, I see the Top, Sho
   - Site: https://playground.nothing.tech/detail/app/pDCVJNrJVYHj5PxM
   - X: https://x.com/essential/status/2026712093018263847
 
-- I Didn't Set a Cookie — Listed in the [Privacy entry on FMHY](https://fmhy.net/privacy) and featured in [Microsiervos](https://www.microsiervos.com/archivo/internet/sin-cookies-visitas-datos-fingerprinting.html) and [20minutos](https://www.20minutos.es/tecnologia/ciberseguridad/esta-web-demuestra-pueden-identificarte-internet-sin-usar-ni-una-sola-cookie_7023192_0.html) — a cybersecurity research project on fingerprinting and why Modern Browsers Don't Really Need The Cookie to Track You Anymore.
-  - Site: https://kuber.studio/cookie/
-  - GitHub: https://github.com/Kuberwastaken/cookie
-  - LinkedIn: https://www.linkedin.com/feed/update/urn:li:activity:7491104311024939008
-
 - MindDump — My Blog website that syncs from my Obsidian Vault! Made from a forked, custom version of Quartz 
 
  It's extremely customizable and a little corner of the internet where I can express my thoughts freely. Now at 50-100k readers per month.
   - Site: https://kuber.studio/blog/
   - GitHub: https://github.com/Kuberwastaken/blog
-
-- Berghain Challenge Algorithms — My Algorithms, tweaks and Solutions that got me to #16/30,000+ in the viral Berghain Challenge by Listenlabs
-  - Site: https://berghain.challenges.listenlabs.ai/
-  - GitHub: https://github.com/Kuberwastaken/Berghain
 
 - Fuzzy Redirect — Autocorrect for your website URLs 
 
@@ -397,23 +388,39 @@ Refreshing every 30 minutes with official HN and Algolia API, I see the Top, Sho
   - Site: https://www.npmjs.com/package/fuzzy-redirect
   - GitHub: https://github.com/Kuberwastaken/fuzzy-redirect/
 
-- Scorpius — Upload any static PDF and turn it into fun and immersive games to learn concepts and study. 
-
-Powered by Gemini 3 Pro and further support for local LLMs for supporting education in low resource locations
-  - Site: https://scorpius.kuber.studio/
-  - GitHub: https://github.com/Kuberwastaken/scorpius
-  - X: https://x.com/kuberwastaken/status/2002735334145090009/video/1
-
 - GitHub View Counter — My GitHub Profile View Counter with 100k+ visits went down, so I made my own which looks way better, has multiple themes and won't ever be down, all for free.
   - Site: https://counter.kuber.studio/
   - LinkedIn: https://www.linkedin.com/posts/kubermehta_glassmorphism-terminal-cats-activity-7349445969790259200-_SKK
 
-- ThisWebsiteIsNotOnline — An AI powered website where every single URL you can think of exists.
-  - Site: https://www.thiswebsiteisnot.online/
-  - GitHub: https://github.com/Kuberwastaken/thiswebsiteisnotonline
-  - LinkedIn: https://www.linkedin.com/posts/kubermehta_ai-sundayproject-webdev-activity-7365365947773149184-fWe
-
 - SecondYou — Democratizing SLMs for the masses, one computer at a time
+
+- Free Deep Research — My free, open-source version of OpenAI's Deep Research agent.
+
+It mimics the capabilities of the original agent, allowing users to run custom deep dives with adjustable breadth, depth, and duration.
+
+A legacy piece: one of the initial from-scratch implementations of reasoning and deep research, back when reasoning models had just come out and DeepSeek was new.
+  - GitHub: https://github.com/Kuberwastaken/free-deep-research
+
+- Internet on Fire — A central, community-maintained tracker of the week's and month's cybersecurity and AI incidents: what happened, what is exposed, how to fix it, and how vendors responded, all evidence-labelled and timestamped, with day and week share links and PR-based contributions.
+  - Site: https://kuber.studio/internetonfire/
+  - GitHub: https://github.com/Kuberwastaken/internetonfire
+
+- I Didn't Set a Cookie — Listed in the [Privacy entry on FMHY](https://fmhy.net/privacy) and featured in [Microsiervos](https://www.microsiervos.com/archivo/internet/sin-cookies-visitas-datos-fingerprinting.html) and [20minutos](https://www.20minutos.es/tecnologia/ciberseguridad/esta-web-demuestra-pueden-identificarte-internet-sin-usar-ni-una-sola-cookie_7023192_0.html) — a cybersecurity research project on fingerprinting and why Modern Browsers Don't Really Need The Cookie to Track You Anymore.
+  - Site: https://kuber.studio/cookie/
+  - GitHub: https://github.com/Kuberwastaken/cookie
+  - LinkedIn: https://www.linkedin.com/feed/update/urn:li:activity:7491104311024939008
+
+- Silverilla — A Three.JS based 100 Men vs 1 Gorilla game - coded from scratch.
+
+Seed based map generation, custom NPC behaviors and multiple crafting and attack sequences powered by Gemini 3 Pro.
+
+This was testing the emerging ability of models to do 3D tasks in Three.js, back when Gemini 2.5 Pro had just come out and was very new.
+  - Site: https://silverilla.kuber.studio/
+  - X: https://x.com/kuberwastaken/status/2002013125688889852
+
+- Berghain Challenge Algorithms — My Algorithms, tweaks and Solutions that got me to #16/30,000+ in the viral Berghain Challenge by Listenlabs
+  - Site: https://berghain.challenges.listenlabs.ai/
+  - GitHub: https://github.com/Kuberwastaken/Berghain
 
 - MiniLMs — My ongoing study learning about AI Models architecturally and making fun little chatbots from it. 
 
@@ -421,44 +428,6 @@ Powered by Gemini 3 Pro and further support for local LLMs for supporting educat
   - Site: https://minilms.kuber.studio/
   - GitHub: https://github.com/Kuberwastaken/MiniLMs
   - X: https://x.com/Kuberwastaken/status/1965035092600062268
-
-- Free Deep Research — My free, open-source version of OpenAI's Deep Research agent.
-
-It mimics the capabilities of the original agent, allowing users to run custom deep dives with adjustable breadth, depth, and duration.
-  - GitHub: https://github.com/Kuberwastaken/free-deep-research
-
-- Internet on Fire — A central, community-maintained tracker of the week's and month's cybersecurity and AI incidents: what happened, what is exposed, how to fix it, and how vendors responded, all evidence-labelled and timestamped, with day and week share links and PR-based contributions.
-  - Site: https://kuber.studio/internetonfire/
-  - GitHub: https://github.com/Kuberwastaken/internetonfire
-
-- Sweeta — Remove Watermarks from Sora 2 Video Generations with LaMA inpainting.
-
-Released with Spica to extend AI video generation endlessly, both Released <72 hours after Sora 2 release
-  - GitHub: https://github.com/kuberwastaken/sweeta
-
-- Silverilla — A Three.JS based 100 Men vs 1 Gorilla game - coded from scratch.
-
-Seed based map generation, custom NPC behaviors and multiple crafting and attack sequences powered by Gemini 3 Pro.
-  - Site: https://silverilla.kuber.studio/
-  - X: https://x.com/kuberwastaken/status/2002013125688889852
-
-- Engram — The centralized, No BS, Biggest Open-Source Notes and Resources Aggregator for IP University Engineering
-  - Site: https://engram.kuber.studio/
-  - GitHub: https://github.com/kuberwastaken/engram
-  - LinkedIn: https://www.linkedin.com/feed/update/urn:li:activity:7335997841179348993/
-
-- AsianMOM — A WebML-based Vision-Language App that roasts you like an Asian Mom.
-
-Runs entirely in your browser using Transformers.js, WebGPU and ONNX, loading ~3B parameters models in-tab and can be used offline after init.
-  - Site: https://asianmom.kuber.studio/
-  - GitHub: https://github.com/Kuberwastaken/AsianMOM
-  - LinkedIn: https://www.linkedin.com/posts/kubermehta_webml-ai-visionllm-activity-7329456582650482688-mUYX/
-
-- ORCUS — A dual-model AI tool to detect and flag AI-generated social media comments, especially on LinkedIn. 
-
- Ran as an experiment for a couple days, but stopped due to Linkedin TOS
-  - GitHub: https://github.com/Kuberwastaken/ORCUS
-  - LinkedIn: https://www.linkedin.com/in/orcus-ai/
 
 - What's in a LinkedIn Name? — Gives you a new Name based on your LinkedIn Profile or Resume, not for $30k but for FREE
   - Site: https://name.kuber.studio/
@@ -471,7 +440,42 @@ They get a friendly explanation of why leading with context matters. I save 10 m
   - GitHub: https://github.com/kuberwastaken/nogreeting
   - LinkedIn: https://www.linkedin.com/feed/update/urn:li:activity:7388816819316260864/
 
-- Strongy — [WIP] A prettier, faster, themable Minecraft stronghold calculator — built on top of Ninjabrain-Bot for speedrunners & streamers.
+- Scorpius — Upload any static PDF and turn it into fun and immersive games to learn concepts and study. 
+
+Powered by Gemini 3 Pro and further support for local LLMs for supporting education in low resource locations
+  - Site: https://scorpius.kuber.studio/
+  - GitHub: https://github.com/Kuberwastaken/scorpius
+  - X: https://x.com/kuberwastaken/status/2002735334145090009/video/1
+
+- ThisWebsiteIsNotOnline — An AI powered website where every single URL you can think of exists.
+  - Site: https://www.thiswebsiteisnot.online/
+  - GitHub: https://github.com/Kuberwastaken/thiswebsiteisnotonline
+  - LinkedIn: https://www.linkedin.com/posts/kubermehta_ai-sundayproject-webdev-activity-7365365947773149184-fWe
+
+- Engram — The centralized, No BS, Biggest Open-Source Notes and Resources Aggregator for IP University Engineering
+  - Site: https://engram.kuber.studio/
+  - GitHub: https://github.com/kuberwastaken/engram
+  - LinkedIn: https://www.linkedin.com/feed/update/urn:li:activity:7335997841179348993/
+
+- Sweeta — Remove Watermarks from Sora 2 Video Generations with LaMA inpainting.
+
+Released with Spica to extend AI video generation endlessly, both Released <72 hours after Sora 2 release
+  - GitHub: https://github.com/kuberwastaken/sweeta
+
+- ORCUS — A dual-model AI tool to detect and flag AI-generated social media comments, especially on LinkedIn. 
+
+ Ran as an experiment for a couple days, but stopped due to Linkedin TOS
+  - GitHub: https://github.com/Kuberwastaken/ORCUS
+  - LinkedIn: https://www.linkedin.com/in/orcus-ai/
+
+- AsianMOM — A WebML-based Vision-Language App that roasts you like an Asian Mom.
+
+Runs entirely in your browser using Transformers.js, WebGPU and ONNX, loading ~3B parameters models in-tab and can be used offline after init.
+  - Site: https://asianmom.kuber.studio/
+  - GitHub: https://github.com/Kuberwastaken/AsianMOM
+  - LinkedIn: https://www.linkedin.com/posts/kubermehta_webml-ai-visionllm-activity-7329456582650482688-mUYX/
+
+- Strongy — A prettier, faster, themable Minecraft stronghold calculator — built on top of Ninjabrain-Bot for speedrunners & streamers.
   - GitHub: https://github.com/Kuberwastaken/strongy
 
 ---

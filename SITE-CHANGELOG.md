@@ -5,6 +5,10 @@ Newest entries first.
 
 ## 2026-12-06
 
+- Added an "archive" section at the bottom of the projects view: same card look, greyed out until hover. Archived: Litmus, ClawX, ThisWebsiteIsNotOnline, Engram, Sweeta, ORCUS, AsianMOM, Strongy. Removed the [WIP] tag from Strongy.
+- Reordered the bottom of the projects list: I Didn't Set a Cookie, Silverilla, MEOW and Berghain Challenge Algorithms sit just above MiniLMs, What's in a LinkedIn Name?, NoGreeting and Scorpius.
+- Free Deep Research description now notes it is a legacy piece from the early reasoning and deep research days. Silverilla description notes it tested early 3D and Three.js model capabilities in the Gemini 2.5 Pro era.
+
 - Shipped the "Kindle AI Usage Display" project card after Planethunt. Description links to the OpenAI You can just build things submission page, website badge points at the same page, github badge at Kuberwastaken/kindle-ai-usage (public), extra link is his Aug 24 X post. Card image is the original photo from the OpenAI submission page (public/images/kuberwastaken-kindle-ai-usage.jpg, 4:3). Added a third line noting it was featured by OpenAI as the #1 hardware feature in You can just build things (with hardware).
 - Added the "Internet on Fire" project card low in the list, linking the live tracker at kuber.studio/internetonfire/ and its public repo Kuberwastaken/internetonfire, with the site's og image as the card image.
 

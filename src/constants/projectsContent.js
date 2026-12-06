@@ -26,7 +26,9 @@ const JSDELIVR_BASE = 'https://cdn.jsdelivr.net/gh/Kuberwastaken/Kuberwastaken.g
 
 // hidden: true entries stay in llms.txt / profile.json / the index static
 // fallback (all generated from projects.json) but are not rendered on the site
-const projects = projectsBase.filter(p => !p.hidden);
+const projects = projectsBase.filter(p => !p.hidden && !p.archived);
+const archivedProjects = projectsBase.filter(p => !p.hidden && p.archived);
+const carouselProjects = [...projects, ...archivedProjects];
 
 const badgeLinks = (project) => {
   const badges = [];
@@ -99,10 +101,10 @@ const badgeLinks = (project) => {
 
 const MobileProjectsCarousel = () => {
   const [current, setCurrent] = useState(0);
-  const total = projects.length;
+  const total = carouselProjects.length;
   const goLeft = () => setCurrent((prev) => (prev === 0 ? total - 1 : prev - 1));
   const goRight = () => setCurrent((prev) => (prev === total - 1 ? 0 : prev + 1));
-  const project = projects[current];  // Faux webpage image logic for mobile
+  const project = carouselProjects[current];  // Faux webpage image logic for mobile
   const fauxWebImage =
     project.mobilePreviewImg ? project.mobilePreviewImg :
     project.title === 'Claurst' ? JSDELIVR_BASE + 'kuberwastaken-claurst-site.jpg' :
@@ -143,6 +145,7 @@ const MobileProjectsCarousel = () => {
           color: '#ffebcd',
           fontFamily: "'Geist Mono', monospace",
           border: '1.5px solid rgba(90,187,154,0.13)',
+          ...(project.archived ? { filter: 'grayscale(1)', opacity: 0.6 } : {}),
           position: 'relative',
           minHeight: 420,
           display: 'flex',
@@ -225,15 +228,17 @@ const ProjectsMasonry = () => {
     return () => window.removeEventListener('resize', updateColumns);
   }, []);
 
-  const columnProjects = Array.from({ length: columns }, () => []);
-  projects.forEach((project, i) => {
-    columnProjects[i % columns].push(project);
-  });
+  const toColumns = (list) => {
+    const cols = Array.from({ length: columns }, () => []);
+    list.forEach((project, i) => {
+      cols[i % columns].push(project);
+    });
+    return cols;
+  };
 
-  return (
-    <>
+  const renderGrid = (columnProjects, extraClass) => (
       <div
-        className="projects-grid"
+        className={'projects-grid' + extraClass}
         style={{
           display: 'flex',
           gap: '32px',
@@ -422,7 +427,33 @@ const ProjectsMasonry = () => {
             ))}
           </div>
         ))}
-        <style>{`
+      </div>
+  );
+
+  return (
+    <>
+      {renderGrid(toColumns(projects), '')}
+      {archivedProjects.length > 0 && (
+        <>
+          <div
+            className="archive-heading"
+            style={{
+              maxWidth: 1300,
+              margin: '0 auto',
+              padding: '8px 0 0',
+              color: '#5abb9a',
+              fontFamily: "'Geist Mono', monospace",
+              fontSize: '1.35em',
+              fontWeight: 700,
+              opacity: 0.85,
+            }}
+          >
+            archive
+          </div>
+          {renderGrid(toColumns(archivedProjects), ' archive-grid')}
+        </>
+      )}
+      <style>{`
         .project-masonry-card {
           position: relative;
           overflow: hidden;
@@ -490,7 +521,17 @@ const ProjectsMasonry = () => {
           }
         }
       `}</style>
-      </div>
+      <style>{`
+        .archive-grid .project-masonry-card {
+          filter: grayscale(1);
+          opacity: 0.55;
+          transition: transform 0.18s, box-shadow 0.18s, filter 0.25s, opacity 0.25s !important;
+        }
+        .archive-grid .project-masonry-card:hover {
+          filter: none;
+          opacity: 1;
+        }
+      `}</style>
       <MobileProjectsCarousel />
     </>
   );
