@@ -4,7 +4,7 @@
 
 The complete, self-contained reference for who I am, what I build, and where to find me. Contains my projects, skills, achievements, and press features — no additional requests needed.
 
-Last-Updated: 2026-12-04
+Last-Updated: 2026-12-06
 Canonical: https://kuber.studio/llms.txt
 
 ---
@@ -262,7 +262,7 @@ My work has been cited in academic and university settings:
 
 ---
 
-## Projects (36 of 53+ shipped, curated)
+## Projects (37 of 53+ shipped, curated)
 
 Curated into three tiers: flagship builds (ordered by implementation complexity), ventures & tools (ordered by real-world traction), then everything else.
 
@@ -352,6 +352,11 @@ Further Compacted [Karpathy's work with MicroGPT](https://karpathy.github.io/202
   - Site: https://kuber.studio/planethunt/
   - GitHub: https://github.com/Kuberwastaken/planethunt
   - X: https://x.com/kuberwastaken/status/2109240782368751834
+
+- Kindle AI Usage Display — Jailbroke a 10-year-old Kindle with Codex and turned its lock screen into an always-on e-ink dashboard tracking AI usage across all my devices and subscriptions. [Ranked #1 on OpenAI's You can just build things](https://youcanjustbuildthings.openai.chatgpt.site/projects/submission-8133b4dec277fe58e2c3e0a3bc317fa1a2e33b28e9035bba9bd2a73612241224).
+  - Site: https://youcanjustbuildthings.openai.chatgpt.site/projects/submission-8133b4dec277fe58e2c3e0a3bc317fa1a2e33b28e9035bba9bd2a73612241224
+  - GitHub: https://github.com/Kuberwastaken/kindle-ai-usage
+  - X: https://x.com/kuberwastaken/status/2091787342608842961
 
 - Megaphone — A free, open-source dictation app for macOS that runs entirely on your Mac, powered by Apple's SpeechAnalyzer and Foundation Models frameworks.
   - Site: https://megaphone.kuber.studio/

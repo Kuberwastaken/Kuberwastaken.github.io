@@ -3,6 +3,10 @@
 Running log of changes to kuber.studio, maintained by Instinct's site-keeper agent.
 Newest entries first.
 
+## 2026-12-06
+
+- **Draft (branch agent/kindle-project-card, not merged):** new project card "Kindle AI Usage Display" after Planethunt. Description links "Ranked #1 on OpenAI's You can just build things" to his submission page, website badge points at the same page, github badge at Kuberwastaken/kindle-ai-usage (public), extra link is his Aug 24 X post. Card image is the original photo from the OpenAI submission page (public/images/kuberwastaken-kindle-ai-usage.jpg, 4:3). Awaiting his go to merge.
+
 ## 2026-12-04
 
 - **Planethunt card:** "cited by OpenAI" is now "[featured by OpenAI on their blog](https://openai.com/index/searching-for-distant-planets-with-astra/)" (his wording), a markdown link that the card renderer and the static fallback both turn into a styled anchor.
