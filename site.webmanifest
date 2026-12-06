@@ -1,14 +1,17 @@
 {
-    "name": "Kuber Mehta's Portfolio",
-    "short_name": "Kuber Mehta",
-    "icons": [
-       {
-          "src": "/android-chrome-192x192.png",
-          "sizes": "192x192",
-          "type": "image/png"
-       }
-    ],
-    "theme_color": "#FFFFFF",
-    "background_color": "#FFFFFF",
-    "display": "standalone"
- }
+  "id": "/",
+  "name": "Kuber Mehta — kuber.studio",
+  "short_name": "kuber.studio",
+  "description": "Kuber Mehta's website: a terminal that is also a full Unix-like computer in your browser, with Claude Code, Codex and DOOM.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "lang": "en",
+  "theme_color": "#000000",
+  "background_color": "#000000",
+  "icons": [
+    { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
