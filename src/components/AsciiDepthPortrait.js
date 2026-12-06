@@ -3,7 +3,7 @@ import '../App.css';
 
 const GLYPHS = ' .,:;irsXA253hMHGS#9B&@';
 const GREEN = '#5abb9a';
-const ASSET_PATH = `${process.env.PUBLIC_URL}/ascii-head.bin`;
+const ASSET_PATH = `${import.meta.env.BASE_URL}ascii-head.bin`;
 
 const AsciiDepthPortrait = React.memo(() => {
   const canvasRef = useRef(null);

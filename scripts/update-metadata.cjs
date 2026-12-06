@@ -617,6 +617,18 @@ An ${portfolioType}-style React SPA built with ${portfolioTech}. Capabilities:
 
 ${portfolioFeaturesText}
 
+### A full computer in the browser tab
+
+Beyond the portfolio commands, the kuber.studio terminal runs a complete Unix-like system inside the visitor's browser tab — nothing runs on a server:
+
+- A persistent filesystem saved in the browser (IndexedDB), with a bash-like shell and ~220 commands (coreutils, grep/rg, sed, awk, find, jq, curl, tar/zip, make, tmux, top, vi, nano).
+- Node.js 22-compatible runtime with \`npm install\` from the real npm registry; Python and pip (Pyodide); SQLite; PostgreSQL (PGlite); C compiled to WebAssembly; Lua.
+- git and the GitHub CLI: clone, commit and push to GitHub repos; \`gh auth login\`.
+- **Claude Code** and **OpenAI Codex** run in their own terminal tabs: sign in with a Claude or ChatGPT plan, or use an API key.
+- **DOOM (1993)** playable in a tab, with keyboard, mouse and touch controls.
+- Multitasking: every program gets its own tab; tabs can be snapped side by side. Web apps started with \`serve\` open in a preview pane.
+- Sharing: \`seed share\` creates a link to the visitor's files (never their logins or keys); \`ssh\`/\`scp\` connect two browser tabs peer-to-peer.
+
 ---
 
 ## Interactive links (require JavaScript)
@@ -628,6 +640,10 @@ The following URLs open the portfolio and auto-run terminal commands. **These re
 - Skills: https://kuber.studio/#/skills
 - Misc: https://kuber.studio/#/misc
 - Games: https://kuber.studio/#/games
+- Claude Code in the browser: https://kuber.studio/#/claude
+- OpenAI Codex in the browser: https://kuber.studio/#/codex
+- DOOM: https://kuber.studio/#/doom
+- Full command list: https://kuber.studio/#/help
 
 ---
 
@@ -806,7 +822,7 @@ _Last updated: ${currentDate}_
 }
 
 // ---------------------------------------------------------------------------
-// Static no-JS fallback for public/index.html
+// Static no-JS fallback for index.html
 //
 // Generates a plain-HTML version of the whole portfolio (bio, projects, press,
 // skills, contact) from the same source data as llms.txt and injects it between
@@ -963,9 +979,11 @@ function buildStaticFallbackHtml(blogPosts) {
         #static-fallback .fb-note { border: 1px dashed #444; padding: 10px 14px; color: #999; font-size: 0.85em; }
       </style>
       <main>
-        <p class="fb-note">JavaScript is off, so you're reading the static version of this site. Enable
-          JavaScript for the interactive terminal — 30+ commands, games, and JARVIS. AI agents: this same
-          content is at <a href="https://kuber.studio/llms.txt">kuber.studio/llms.txt</a>.</p>
+        <p class="fb-note">JavaScript is off, so you're reading the static version of this site. With
+          JavaScript on, the terminal is a full Unix-like computer running in your browser tab: a shell with ~220
+          commands, a filesystem saved in your browser, Node.js, Python, git, Claude Code and OpenAI Codex in their
+          own tabs, and DOOM. AI agents: this same content is at
+          <a href="https://kuber.studio/llms.txt">kuber.studio/llms.txt</a>.</p>
 
         <h1>Kuber Mehta — ${escapeHtml(profileData.title)}</h1>
         <p>${age}-year-old AI developer from ${escapeHtml(profileData.location)}.${profileData.known_for ? ' ' + escapeHtml(profileData.known_for) : ''}</p>
@@ -1037,7 +1055,7 @@ async function updateStaticFallback(blogPostsArg) {
 
   const marker = /<!-- STATIC_FALLBACK_START -->[\s\S]*?<!-- STATIC_FALLBACK_END -->/;
   const targets = [
-    path.join(__dirname, '../public/index.html'),
+    path.join(__dirname, '../index.html'),
     path.join(__dirname, '../build/index.html')
   ];
 
@@ -1046,7 +1064,7 @@ async function updateStaticFallback(blogPostsArg) {
     const html = fs.readFileSync(filePath, 'utf8');
     if (!marker.test(html)) {
       // Build output is minified and loses the comment markers; the fallback is
-      // already baked in from public/index.html at build time, so skip quietly.
+      // already baked in from index.html at build time, so skip quietly.
       return;
     }
     const updated = html.replace(marker, () =>

@@ -54,10 +54,10 @@
   <meta name="twitter:site" content="@kuberwastaken">
 
   <!-- Favicon and Apple Touch Icons -->
-  <link rel="apple-touch-icon" sizes="180x180" href="%PUBLIC_URL%/apple-touch-icon.png">
-  <link rel="icon" type="image/png" sizes="32x32" href="%PUBLIC_URL%/favicon-32x32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="%PUBLIC_URL%/favicon-16x16.png">
-  <link rel="manifest" href="%PUBLIC_URL%/site.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+  <link rel="manifest" href="/site.webmanifest">
 
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-4LLBQH7V57"></script>
@@ -338,9 +338,11 @@
         #static-fallback .fb-note { border: 1px dashed #444; padding: 10px 14px; color: #999; font-size: 0.85em; }
       </style>
       <main>
-        <p class="fb-note">JavaScript is off, so you're reading the static version of this site. Enable
-          JavaScript for the interactive terminal — 30+ commands, games, and JARVIS. AI agents: this same
-          content is at <a href="https://kuber.studio/llms.txt">kuber.studio/llms.txt</a>.</p>
+        <p class="fb-note">JavaScript is off, so you're reading the static version of this site. With
+          JavaScript on, the terminal is a full Unix-like computer running in your browser tab: a shell with ~220
+          commands, a filesystem saved in your browser, Node.js, Python, git, Claude Code and OpenAI Codex in their
+          own tabs, and DOOM. AI agents: this same content is at
+          <a href="https://kuber.studio/llms.txt">kuber.studio/llms.txt</a>.</p>
 
         <h1>Kuber Mehta — I build (&amp; break) things</h1>
         <p>20-year-old AI developer from New Delhi, India. Creator of Claurst (Claude Code ported to Rust — 7k stars in its first week, 10k+ now), Backdooms (DOOM in a QR code) and 50+ shipped projects. Writes MindDump (50-100k monthly readers).</p>
@@ -662,6 +664,7 @@
     </div>
     <!-- STATIC_FALLBACK_END -->
   </div>
+  <script type="module" src="/src/index.js"></script>
 </body>
 
 </html>

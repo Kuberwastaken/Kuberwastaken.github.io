@@ -4,7 +4,7 @@ This directory contains scripts that automatically update metadata files (`llms.
 
 ## Files
 
-### `update-metadata.js`
+### `update-metadata.cjs`
 Main script that updates both `llms.txt` and `profile.json` with current project information and timestamps.
 
 ### `extract-projects.js`
@@ -43,7 +43,7 @@ npm run deploy   # Runs via predeploy -> build
 You can also run the scripts manually:
 ```bash
 npm run update-metadata    # Update both files
-node scripts/update-metadata.js    # Direct execution
+node scripts/update-metadata.cjs    # Direct execution
 node scripts/extract-projects.js   # Test project extraction
 ```
 
@@ -64,4 +64,4 @@ node scripts/extract-projects.js   # Test project extraction
 
 To modify which projects appear in metadata files or change the formatting, edit:
 - `scripts/extract-projects.js` - Project selection and parsing logic
-- `scripts/update-metadata.js` - Template content and formatting
+- `scripts/update-metadata.cjs` - Template content and formatting
