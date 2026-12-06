@@ -9,7 +9,7 @@ import HollywoodEffect from './HollywoodEffect/HollywoodEffect';
 import WhoamiCard from './WhoamiCard';
 import HelpCommands from './HelpCommands';
 import ProjectsMasonry from '../constants/projectsContent';
-import { getSystem, preloadSystem } from '../utils/system-loader';
+import { getSystem, preloadSystem, systemStartError } from '../utils/system-loader';
 import { ansiToHtml } from '../utils/ansi';
 import { pageWidth, onPageResize } from '../utils/page-width';
 
@@ -159,7 +159,7 @@ const Terminal = () => {
       sys = await getSystem();
     } catch (e) {
       clearTimeout(slow);
-      push(`\x1b[31msystem failed to start: ${e && e.message ? e.message : e}\x1b[0m\n`);
+      push(`\x1b[31m${systemStartError(e)}\x1b[0m\n`);
       osBusyRef.current = false;
       setOsBusy(false);
       return;
@@ -198,7 +198,7 @@ const Terminal = () => {
       await sys.openShell();
       setCwd(sys.shell.cwd);
     } catch (e) {
-      addToOutput({ type: 'output', content: `system failed to start: ${e && e.message ? e.message : e}` });
+      addToOutput({ type: 'output', content: systemStartError(e) });
     }
     requestAnimationFrame(() => { if (!document.documentElement.classList.contains("ks-stage-open")) inputRef.current?.focus(); });
   }, [addToOutput]);

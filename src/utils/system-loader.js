@@ -14,6 +14,16 @@ export function getSystem() {
   return bootPromise;
 }
 
+/** What to tell the visitor when getSystem() fails. */
+export function systemStartError(e) {
+  const message = e && e.message ? e.message : String(e);
+  // Chrome, Firefox and Safari wordings for a module file that didn't load
+  if (/dynamically imported module|importing a module script failed/i.test(message)) {
+    return "Couldn't load the system. The site may have been updated since you opened this page: refresh and try again, or check your connection.";
+  }
+  return `system failed to start: ${message}`;
+}
+
 export function isSystemRequested() {
   return bootPromise !== null;
 }
