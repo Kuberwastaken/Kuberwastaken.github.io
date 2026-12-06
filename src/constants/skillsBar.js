@@ -10,6 +10,11 @@ const generateSkillsHTML = () => {
 
   return `
 <div class="skills-container">
+  <p class="skills-intro">I work almost entirely through AI agents and harnesses, so the language, stack or framework is
+  whatever suits the job best, and it's usually abstracted away anyway. I started
+  <a href="https://github.com/Kuberwastaken/claurst" target="_blank" rel="noopener noreferrer">Claurst</a> barely knowing
+  Rust, learned it properly while building it, and ended up shipping 500k+ lines of a TUI agent harness along the way.
+  That said, here's what I like working with:</p>
   <div class="skills-head">$ ls ~/skills</div>
   ${categories}
 </div>
@@ -22,9 +27,21 @@ const generateSkillsHTML = () => {
 
   font-family: 'Geist Mono', 'Courier New', monospace;
   max-width: 900px;
-  margin: 0 auto;
-  padding: 20px;
+  margin: 0;
+  padding: 10px 0;
   line-height: 1.9;
+  text-align: left;
+}
+
+.skills-intro {
+  color: var(--text-color);
+  line-height: 1.6;
+  margin: 0 0 18px;
+}
+
+.skills-intro a {
+  color: var(--primary-color);
+  text-decoration: underline;
 }
 
 .skills-head {
