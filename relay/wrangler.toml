@@ -1,0 +1,17 @@
+name = "kuber-relay"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Extra site origins allowed to use the relay (comma-separated), besides
+# kuber.studio, www.kuber.studio, kuberwastaken.github.io and localhost.
+ALLOWED_ORIGINS = ""
+
+# Handshake codes, shared seeds and group channels (see KuberState in worker.js)
+[[durable_objects.bindings]]
+name = "STATE"
+class_name = "KuberState"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["KuberState"]
