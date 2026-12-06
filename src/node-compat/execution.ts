@@ -1,0 +1,690 @@
+/**
+ * Node.js script execution harness.
+ * Orchestrates all node-compat modules and manages script lifecycle.
+ * Extracted from node-cmd.ts exec() body.
+ */
+
+import { activity, trackAsync, trackModule } from './activity';
+import type { CommandContext } from '../commands/index';
+import { iframeServer } from '../iframe-server';
+import { sha256sync, sha1sync, fnvHash } from '../commands/jseval/crypto';
+import { ProcessExitError, formatArg } from '../commands/jseval/utils';
+import { transformESModules, transformTS, transformJSX } from '../commands/jseval/module-transform';
+import type { SharedState } from './types';
+import { createFakeBuffer } from './buffer';
+import { createFakeConsole } from './console';
+import { createFakeProcess } from './process';
+import { createFileCache } from './file-cache';
+import { preloadEnvironment } from './preload';
+import { isClaudeCodeScript, patchClaudeCodeSource } from '../claude-code-version';
+import { isCodexScript, patchCodexSource, CHATGPT_CODEX_PATH, rewriteCodexRequestBody } from '../codex-version';
+import { createAutoStubFactory } from './auto-stub';
+import { createRequireFunction } from './require';
+import { createExpressFactory } from './shims/express';
+import { createSqliteShim } from './shims/sqlite';
+import { createPathModule } from './modules/path';
+import { createOsModule } from './modules/os';
+import { createEventsModule } from './modules/events';
+import { createUrlModule } from './modules/url';
+import { createUtilModule } from './modules/util';
+import { createFsModule, createFsPromisesModule } from './modules/fs';
+import { createChildProcessModule } from './modules/child-process';
+import { createStreamModule } from './modules/stream';
+import { createCryptoModule } from './modules/crypto';
+import { createHttpModule, createHttpsModule, createHttp2Module } from './modules/http';
+import { createNetModule, createTlsModule } from './modules/net-tls';
+import { createMiscModule } from './modules/misc';
+import { createAppShim } from './shims/app-shims';
+import { getKuberOrigin } from '../utils/kuber-origin';
+
+// The page's own fetch and timers, captured before any node script replaces them
+const PAGE_FETCH = globalThis.fetch.bind(globalThis);
+const PAGE_SET_TIMEOUT = globalThis.setTimeout.bind(globalThis) as typeof setTimeout;
+const PAGE_CLEAR_TIMEOUT = globalThis.clearTimeout.bind(globalThis) as typeof clearTimeout;
+
+/** Quiet time after which a finished async script exits */
+const IDLE_EXIT_MS = 150;
+/** ...and for a script that never started tracked async work */
+const IDLE_EXIT_SYNC_MS = 60;
+
+/**
+ * Execute a Node.js script in Kuber's browser-based JS VM.
+ * This is the main entry point that wires together all node-compat modules.
+ */
+export async function executeNodeScript(
+  ctx: CommandContext,
+  code: string,
+  scriptPath: string,
+  fileArgs: string[],
+  printResult: boolean,
+): Promise<number> {
+  // Suppress unhandled rejections from CLI force-exit patterns
+  let _nodeStderrBuf: string[] | null = null;
+  const suppressRejection = (event: PromiseRejectionEvent) => {
+    const msg = event.reason?.message || String(event.reason || '');
+    if (event.reason?._isProcessExit || msg === 'unreachable' || msg.startsWith('Aborted(') || msg === 'need dylink section') {
+      event.preventDefault();
+    } else {
+      const errStr = msg || 'Unknown error';
+      console.warn('[node] unhandled rejection:', event.reason?.stack || errStr);
+      _nodeStderrBuf?.push(`UnhandledPromiseRejection: ${errStr}`);
+      // Don't paint over a fullscreen TUI (Claude Code): its screen is on the
+      // alternate buffer and stray text lands in its input box.
+      const altScreen = (ctx.terminal as any)?.term?.buffer?.active?.type === 'alternate';
+      if (ctx.terminal && !altScreen) ctx.terminal.writeOutput(`\x1b[31mUnhandledPromiseRejection: ${errStr}\x1b[0m\r\n`);
+      event.preventDefault();
+    }
+  };
+
+  // Wrappers call the page's own fetch/timers, not whatever script is installed
+  // on top: scripts overlap (autostart, Claude, its tool scripts), and chaining
+  // onto each other's wrappers doubled every request and timer for the whole
+  // session. What a script puts back on exit is still what it replaced.
+  const _origFetch = PAGE_FETCH;
+  const _restoreFetch = globalThis.fetch;
+  const _origXHR = typeof XMLHttpRequest !== 'undefined' ? XMLHttpRequest : undefined;
+  const _prevST = globalThis.setTimeout;
+  const _prevCT = globalThis.clearTimeout;
+  const _baseST = PAGE_SET_TIMEOUT;
+  const _baseCT = PAGE_CLEAR_TIMEOUT;
+
+  // Shared mutable state
+  const _st: SharedState = {
+    exitCode: 0,
+    exitCalled: false,
+    stdoutToTerminal: !!ctx.terminal && ctx.stdoutIsTTY !== false,
+    streamedToTerminal: false,
+    streamedStderr: false,
+    isInteractiveMode: false,
+    scriptTimeoutId: null,
+    ownsStdinPassthrough: false,
+    deferredExitResolve: null,
+    fakeProcess: null,
+  };
+
+  // Put back page globals this script replaced, but only while they are still
+  // ours. Scripts overlap (autostart launches Claude from a timer; Claude runs
+  // tool scripts): restoring blindly on exit clobbered whatever a still-running
+  // script had installed since, e.g. Claude's Node-style setTimeout (".unref
+  // is not a function") and its fetch routing.
+  const restoreGlobals = (includeFetch: boolean) => {
+    if (includeFetch && _st.installedFetch && globalThis.fetch === _st.installedFetch) globalThis.fetch = _restoreFetch;
+    if (_st.installedSetTimeout && globalThis.setTimeout === _st.installedSetTimeout) globalThis.setTimeout = _prevST;
+    if (_st.installedClearTimeout && globalThis.clearTimeout === _st.installedClearTimeout) globalThis.clearTimeout = _prevCT;
+  };
+
+  try {
+    const stdoutBuf: string[] = [];
+    const stderrBuf: string[] = [];
+    _nodeStderrBuf = stderrBuf;
+    const pendingPromises: Promise<any>[] = [];
+    const processEvents: Record<string, Function[]> = {};
+
+    // Deferred exit: resolves when process.exit is called from async code
+    const deferredExitPromise = new Promise<number>((resolve) => { _st.deferredExitResolve = resolve; });
+
+    // Console and process
+    const fakeConsole = createFakeConsole(ctx, stdoutBuf, stderrBuf, _st);
+    const fakeProcess = createFakeProcess(ctx, fileArgs, scriptPath, stdoutBuf, stderrBuf, _st, processEvents, pendingPromises);
+    _st.fakeProcess = fakeProcess;
+
+    // File cache, module cache, and sync watchdog
+    const { fileCache, fileMtimes, moduleCache, tickSyncOps } = createFileCache();
+
+    // Pre-load environment
+    await preloadEnvironment(ctx, fileCache, fileMtimes, scriptPath);
+    const homeDir = ctx.env['HOME'] || '/home/user';
+
+    // Buffer shim
+    const FakeBuffer = createFakeBuffer();
+
+    // Built-in module registry with caching
+    const _builtinCache = new Map<string, any>();
+    function getBuiltinModule(name: string): any | null {
+      const cacheKey = name.startsWith('node:') ? name.slice(5) : name;
+      if (_builtinCache.has(cacheKey)) return _builtinCache.get(cacheKey);
+      const mod = _getBuiltinModuleImpl(name);
+      if (mod !== null) _builtinCache.set(cacheKey, mod);
+      return mod;
+    }
+    function _getBuiltinModuleImpl(name: string): any | null {
+      switch (name) {
+        case 'path':
+        case 'node:path': return createPathModule(ctx);
+        case 'fs':
+        case 'node:fs': {
+          const fsMod = createFsModule({ ctx, fileCache, fileMtimes, pendingPromises, tickSyncOps, FakeBuffer, getBuiltinModule, homeDir });
+          fsMod.promises = trackModule(fsMod.promises);
+          return fsMod;
+        }
+        case 'fs/promises':
+        case 'node:fs/promises': return trackModule(createFsPromisesModule({ ctx, fileCache, fileMtimes, pendingPromises, tickSyncOps, FakeBuffer, getBuiltinModule, homeDir }));
+        case 'child_process':
+        case 'node:child_process': return createChildProcessModule({ ctx, fileCache, fileMtimes, pendingPromises, FakeBuffer });
+        case 'os':
+        case 'node:os': return createOsModule(ctx);
+        case 'util':
+        case 'node:util': return createUtilModule();
+        case 'events':
+        case 'node:events': return createEventsModule();
+        case 'url':
+        case 'node:url': return createUrlModule();
+        case 'stream':
+        case 'node:stream': return createStreamModule();
+        case 'stream/promises':
+        case 'node:stream/promises': return createStreamModule().promises;
+        case 'stream/consumers':
+        case 'node:stream/consumers': return createStreamModule().consumers;
+        case 'console':
+        case 'node:console': {
+          // `new Console(stdout, stderr)` → the script's own console
+          const Console = function Console() { return fakeConsole; } as any;
+          return { ...fakeConsole, Console, default: fakeConsole };
+        }
+        // WHATWG streams: Node re-exports the same classes browsers have as globals
+        case 'stream/web':
+        case 'node:stream/web': {
+          const g = globalThis as any;
+          const names = ['ReadableStream', 'ReadableStreamDefaultReader', 'ReadableStreamBYOBReader', 'ReadableStreamBYOBRequest',
+            'ReadableByteStreamController', 'ReadableStreamDefaultController', 'TransformStream', 'TransformStreamDefaultController',
+            'WritableStream', 'WritableStreamDefaultWriter', 'WritableStreamDefaultController', 'ByteLengthQueuingStrategy',
+            'CountQueuingStrategy', 'TextEncoderStream', 'TextDecoderStream', 'CompressionStream', 'DecompressionStream'];
+          const mod: Record<string, unknown> = {};
+          for (const n of names) if (g[n]) mod[n] = g[n];
+          return { ...mod, default: mod };
+        }
+        case 'crypto':
+        case 'node:crypto': return createCryptoModule({ sha256sync, sha1sync, fnvHash, FakeBuffer });
+        case 'http':
+        case 'node:http': return createHttpModule({ ctx, iframeServer, fakeConsole, getBuiltinModule });
+        case 'https':
+        case 'node:https': return createHttpsModule({ ctx, iframeServer, fakeConsole, getBuiltinModule });
+        case 'net':
+        case 'node:net': return createNetModule();
+        case 'tls':
+        case 'node:tls': return createTlsModule({ getBuiltinModule });
+        case 'http2':
+        case 'node:http2': return createHttp2Module();
+        default: {
+          const appShim = createAppShim(name, { ctx, fileCache, fakeProcess, FakeBuffer });
+          if (appShim !== null) return appShim;
+          return createMiscModule(name, { ctx, FakeBuffer, fakeProcess, fakeConsole, getBuiltinModule, fileCache, moduleCache, requireModule });
+        }
+      }
+    }
+
+    // Auto-stub factory
+    const { createAutoStub } = createAutoStubFactory();
+
+    // Express shim factory
+    const expressFactory = createExpressFactory({ ctx, iframeServer, fakeConsole, pendingPromises });
+
+    // Require function (module resolver + loader)
+    const requireModule = createRequireFunction({
+      ctx, fileCache, fileMtimes, moduleCache, pendingPromises, processEvents,
+      getBuiltinModule, fakeConsole, fakeProcess, FakeBuffer,
+      createExpressShim: expressFactory,
+      createSqliteShim: () => createSqliteShim({ ctx }),
+      createAutoStub,
+    });
+
+    const fakeRequire = (moduleName: string) => requireModule(moduleName, ctx.cwd);
+
+    const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
+    // Transform TypeScript/JSX/ESM syntax for execution
+    let transformedCode = isClaudeCodeScript(scriptPath) ? patchClaudeCodeSource(code)
+      : isCodexScript(scriptPath) ? patchCodexSource(code) : code;
+    if (scriptPath && (scriptPath.endsWith('.ts') || scriptPath.endsWith('.tsx'))) {
+      transformedCode = transformTS(transformedCode);
+    }
+    if (scriptPath && (scriptPath.endsWith('.tsx') || scriptPath.endsWith('.jsx'))) {
+      transformedCode = transformJSX(transformedCode);
+    }
+    transformedCode = transformESModules(transformedCode);
+
+    // Stash real browser console on globalThis so injected code can use it
+    if (code.length > 500000) {
+      (globalThis as any).__realConsole = console;
+    }
+
+    const wrappedCode = printResult ? `return (${transformedCode})` : transformedCode;
+    const fn = new AsyncFunction(
+      'console', 'process', 'require', 'Buffer', '__filename', '__dirname', 'kuber', '__import_meta', 'module', 'exports', '__dynamic_import',
+      wrappedCode
+    );
+
+    // Fake import.meta for ES modules
+    const entryFilename = scriptPath || ctx.cwd + '/repl.js';
+    const entryDirname = scriptPath ? scriptPath.substring(0, scriptPath.lastIndexOf('/')) : ctx.cwd;
+    const fakeImportMeta = {
+      url: `file://${entryFilename}`,
+      dirname: entryDirname,
+      filename: entryFilename,
+      resolve: (specifier: string) => {
+        if (specifier.startsWith('./') || specifier.startsWith('../')) {
+          return `file://${ctx.fs.resolvePath(specifier, entryDirname)}`;
+        }
+        return specifier;
+      },
+    };
+
+    // Create module/exports for CommonJS compatibility
+    const fakeModule: { exports: any } = { exports: {} };
+    const fakeExports = fakeModule.exports;
+
+    // Create require function for the entry script
+    const entryRequire = (moduleName: string) => requireModule(moduleName, entryDirname);
+
+    // Dynamic import() shim
+    const dynamicImport = async (moduleName: string) => {
+      // A URL (CDN ES module) is loaded by the browser itself
+      if (/^(?:https?|data|blob):/.test(moduleName)) return import(/* @vite-ignore */ moduleName);
+      try {
+        return requireModule(moduleName, entryDirname);
+      } catch (e: any) {
+        const msg = e?.message || String(e);
+        throw new Error(`Failed to dynamically import '${moduleName}': ${msg}`);
+      }
+    };
+
+    let result;
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('unhandledrejection', suppressRejection);
+    }
+
+    // CORS proxy setup
+    const corsProxyOrigin = typeof window !== 'undefined' ? getKuberOrigin() : '';
+    const corsProxyMap: [string, string][] = [
+      ['https://api.anthropic.com/', '/api/anthropic/'],
+      ['https://platform.claude.com/', '/api/platform/'],
+      ['https://mcp-proxy.anthropic.com/', '/api/mcp-proxy/'],
+    ];
+    const rewriteUrl = (u: string): string => {
+      for (const [prefix, proxy] of corsProxyMap) {
+        if (u.startsWith(prefix)) return corsProxyOrigin + proxy + u.slice(prefix.length);
+      }
+      return u;
+    };
+    // API-key requests to Anthropic don't need the relay: api.anthropic.com accepts
+    // browser calls that carry this header. Only subscription (OAuth) traffic is
+    // refused from browsers, so only that goes through the relay.
+    const relayAnthropic = corsProxyOrigin + '/api/anthropic/';
+    const headerOf = (input: RequestInfo | URL, init: RequestInit | undefined, name: string): string | null => {
+      const h = init?.headers;
+      if (h instanceof Headers) return h.get(name);
+      if (Array.isArray(h)) { const e = h.find(([k]) => k.toLowerCase() === name); return e ? e[1] : null; }
+      if (h && typeof h === 'object') {
+        for (const [k, v] of Object.entries(h)) if (k.toLowerCase() === name) return String(v);
+      }
+      if (typeof input === 'object' && !(input instanceof URL)) return input.headers.get(name);
+      return null;
+    };
+    const directAnthropic = (u: string, input: RequestInfo | URL, init?: RequestInit): { url: string; init?: RequestInit } | null => {
+      let rest: string | null = null;
+      if (u.startsWith('https://api.anthropic.com/')) rest = u.slice('https://api.anthropic.com/'.length);
+      else if (u.startsWith(relayAnthropic)) rest = u.slice(relayAnthropic.length);
+      if (rest === null) return null;
+      if (!headerOf(input, init, 'x-api-key')) return null;
+      const headers = new Headers(init?.headers || (typeof input === 'object' && !(input instanceof URL) ? input.headers : undefined));
+      headers.set('anthropic-dangerous-direct-browser-access', 'true');
+      return { url: 'https://api.anthropic.com/' + rest, init: { ...init, headers } };
+    };
+    const blockedUrls = [
+      'datadoghq.com', 'sentry.io', '/api/event_logging',
+      'claude_code_first_token_date', 'claude_code_grove',
+    ];
+    const isBlocked = (u: string) => blockedUrls.some(b => u.includes(b));
+
+    if (corsProxyOrigin) {
+      globalThis.fetch = _st.installedFetch = (input: RequestInfo | URL, init?: RequestInit) => trackAsync(routedFetch(input, init));
+      const routedFetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        let url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        if (isBlocked(url)) return Promise.resolve(new Response('{}', { status: 200 }));
+        // Route localhost/127.0.0.1 requests through virtual iframe servers
+        const localhostMatch = url.match(/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::(\d+))?(\/.*)?$/);
+        if (localhostMatch) {
+          const port = parseInt(localhostMatch[1] || '80');
+          const path = localhostMatch[2] || '/';
+          if (iframeServer.isPortInUse(port)) {
+            return iframeServer.fetch(port, path, {
+              method: init?.method || 'GET',
+              headers: (init?.headers && typeof init.headers === 'object' && !Array.isArray(init.headers))
+                ? init.headers as Record<string, string> : {},
+              body: typeof init?.body === 'string' ? init.body : null,
+            }).then(vResp => new Response(
+              typeof vResp.body === 'string' ? vResp.body
+                : vResp.body instanceof Uint8Array ? new TextDecoder().decode(vResp.body)
+                : JSON.stringify(vResp.body ?? ''),
+              { status: vResp.status || 200, statusText: vResp.statusText || 'OK', headers: vResp.headers || {} },
+            ));
+          }
+        }
+        // Codex on a ChatGPT plan: requests to the relay's ChatGPT backend route
+        if (url.includes(CHATGPT_CODEX_PATH)) {
+          const accountId = (() => { try { return localStorage.getItem('kuber_codex_account') || ''; } catch { return ''; } })();
+          const method = (init?.method || (typeof input === 'object' && !(input instanceof URL) ? input.method : 'GET')).toUpperCase();
+          if (method === 'GET' && /\/models(\?|$)/.test(url)) {
+            // The backend has no model list; the CLI only uses it to warn about unknown models.
+            const model = (() => { try { return localStorage.getItem('kuber_codex_model') || ''; } catch { return ''; } })();
+            return Promise.resolve(new Response(JSON.stringify({ object: 'list', data: model ? [{ id: model, object: 'model' }] : [] }), {
+              status: 200, headers: { 'content-type': 'application/json' },
+            }));
+          }
+          const headers = new Headers(init?.headers || (typeof input === 'object' && !(input instanceof URL) ? input.headers : undefined));
+          if (accountId) headers.set('chatgpt-account-id', accountId);
+          headers.set('openai-beta', 'responses=experimental');
+          headers.set('originator', 'codex_cli_rs');
+          headers.delete('openai-organization');
+          headers.delete('openai-project');
+          let body = init?.body;
+          if (method === 'POST' && typeof body === 'string' && /\/responses(\?|$)/.test(url)) body = rewriteCodexRequestBody(body);
+          return _origFetch(typeof input === 'object' && !(input instanceof URL) ? input.url : input, { ...init, method, headers, body });
+        }
+        const direct = directAnthropic(url, input, init);
+        if (direct) {
+          if (typeof input === 'object' && !(input instanceof URL)) input = new Request(direct.url, input);
+          else input = direct.url;
+          init = direct.init;
+          url = direct.url;
+        }
+        const rewritten = direct ? url : rewriteUrl(url);
+        if (rewritten !== url) {
+          if (typeof input === 'string') input = rewritten;
+          else if (input instanceof URL) input = new URL(rewritten);
+          else input = new Request(rewritten, input);
+        }
+        // Track SSE stream lifecycle for /v1/messages
+        const isMessages = url.includes('/v1/messages');
+        if (isMessages) {
+          const t0 = Date.now();
+          return _origFetch(input, init).then(resp => {
+            const ct = resp.headers.get('content-type') || '';
+            const isSSE = ct.includes('text/event-stream');
+            console.log(`[fetch] /v1/messages ${resp.status} ${ct.split(';')[0]} (${Date.now() - t0}ms)`);
+            if (isSSE && resp.body) {
+              const origBody = resp.body;
+              const reader = origBody.getReader();
+              let totalBytes = 0;
+              const wrappedStream = new ReadableStream({
+                async pull(controller) {
+                  const { done, value } = await reader.read();
+                  if (done) {
+                    console.log(`[fetch] SSE stream ended (${totalBytes} bytes, ${Date.now() - t0}ms total)`);
+                    controller.close();
+                    return;
+                  }
+                  totalBytes += value.byteLength;
+                  controller.enqueue(value);
+                },
+                cancel() { reader.cancel(); }
+              });
+              return new Response(wrappedStream, {
+                status: resp.status,
+                statusText: resp.statusText,
+                headers: resp.headers,
+              });
+            }
+            return resp;
+          });
+        }
+        return _origFetch(input, init);
+      };
+      // Patch XMLHttpRequest prototype
+      if (_origXHR && !(XMLHttpRequest.prototype as any)._kuberProxied) {
+        const unsafeHeaders = new Set(['user-agent','host','content-length','connection','accept-encoding','accept-charset','referer','origin','cookie','te','upgrade','via','transfer-encoding','proxy-authorization','proxy-connection','sec-fetch-dest','sec-fetch-mode','sec-fetch-site','sec-fetch-user']);
+        const origOpen = XMLHttpRequest.prototype.open;
+        const origSetHeader = XMLHttpRequest.prototype.setRequestHeader;
+        const origSend = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.open = function(this: XMLHttpRequest, method: string, url: string | URL, ...rest: any[]) {
+          const u = typeof url === 'string' ? url : url.toString();
+          if (isBlocked(u)) { (this as any)._blocked = true; return; }
+          const lhm = u.match(/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::(\d+))?(\/.*)?$/);
+          if (lhm && iframeServer.isPortInUse(parseInt(lhm[1] || '80'))) {
+            (this as any)._localhost = { port: parseInt(lhm[1] || '80'), path: lhm[2] || '/', method };
+            return;
+          }
+          return origOpen.call(this, method, rewriteUrl(u), ...(rest as [boolean, string?, string?]));
+        } as any;
+        XMLHttpRequest.prototype.setRequestHeader = function(this: XMLHttpRequest, name: string, value: string) {
+          if ((this as any)._blocked) return;
+          if (unsafeHeaders.has(name.toLowerCase())) return;
+          return origSetHeader.call(this, name, value);
+        };
+        XMLHttpRequest.prototype.send = function(this: XMLHttpRequest, body?: any) {
+          if ((this as any)._blocked || (this as any)._localhost) {
+            const isLocalhost = !!(this as any)._localhost;
+            const respondWith = (status: number, statusText: string, responseText: string) => {
+              Object.defineProperty(this, 'status', { value: status });
+              Object.defineProperty(this, 'statusText', { value: statusText });
+              Object.defineProperty(this, 'responseText', { value: responseText });
+              Object.defineProperty(this, 'response', { value: responseText });
+              Object.defineProperty(this, 'readyState', { value: 4 });
+              Object.defineProperty(this, 'responseURL', { value: '' });
+              setTimeout(() => {
+                const rsEvt = new Event('readystatechange');
+                if (typeof (this as any).onreadystatechange === 'function') (this as any).onreadystatechange(rsEvt);
+                try { this.dispatchEvent(rsEvt); } catch {}
+                const loadEvt = new ProgressEvent('load');
+                if (typeof (this as any).onload === 'function') (this as any).onload(loadEvt);
+                try { this.dispatchEvent(loadEvt); } catch {}
+                const endEvt = new ProgressEvent('loadend');
+                if (typeof (this as any).onloadend === 'function') (this as any).onloadend(endEvt);
+                try { this.dispatchEvent(endEvt); } catch {}
+              }, 0);
+            };
+            if (isLocalhost) {
+              const { port, path, method } = (this as any)._localhost;
+              iframeServer.fetch(port, path, { method, body: typeof body === 'string' ? body : null })
+                .then(vResp => {
+                  const text = typeof vResp.body === 'string' ? vResp.body
+                    : vResp.body instanceof Uint8Array ? new TextDecoder().decode(vResp.body)
+                    : JSON.stringify(vResp.body ?? '');
+                  respondWith(vResp.status || 200, vResp.statusText || 'OK', text);
+                })
+                .catch(() => respondWith(500, 'Internal Server Error', ''));
+            } else {
+              respondWith(200, 'OK', '{}');
+            }
+            return;
+          }
+          return origSend.call(this, body);
+        };
+        (XMLHttpRequest.prototype as any)._kuberProxied = true;
+      }
+    }
+
+    // Polyfill setImmediate/clearImmediate once for the page and never remove it.
+    // Node processes share this global and overlap (Claude Code runs for hours
+    // while its tool calls start and finish other scripts); a finishing child
+    // that deleted it broke the still-running parent mid-call, leaving Claude's
+    // Bash tool awaiting a promise that never settled.
+    if (typeof (globalThis as any).setImmediate !== 'function') {
+      (globalThis as any).setImmediate = (fn: Function, ...args: any[]) => setTimeout(fn, 0, ...args);
+      (globalThis as any).clearImmediate = (id: any) => clearTimeout(id);
+    }
+
+    // Track active timers
+    let _activeTimers = 0;
+    let _timersResolve: (() => void) | null = null;
+    let _timersDone: Promise<void> | null = null;
+    const _timerIds = new Set<any>();
+    if (code.length <= 500000) {
+      globalThis.setTimeout = _st.installedSetTimeout = function(fn: any, ms?: number, ...args: any[]) {
+        _activeTimers++;
+        if (!_timersDone) _timersDone = new Promise(r => { _timersResolve = r; });
+        const id = _baseST(() => {
+          _timerIds.delete(id);
+          try { if (typeof fn === 'function') fn(...args); }
+          catch (e) {
+            // process.exit() from a timer ends the script (already recorded); it isn't an error
+            if (!(e instanceof ProcessExitError)) throw e;
+          }
+          finally {
+            _activeTimers--;
+            if (_activeTimers <= 0 && _timersResolve) { _timersResolve(); _timersResolve = null; _timersDone = null; }
+          }
+        }, ms);
+        _timerIds.add(id);
+        return id;
+      } as typeof setTimeout;
+      globalThis.clearTimeout = _st.installedClearTimeout = function(id: any) {
+        if (_timerIds.delete(id)) {
+          _activeTimers--;
+          if (_activeTimers <= 0 && _timersResolve) { _timersResolve(); _timersResolve = null; _timersDone = null; }
+        }
+        _baseCT(id);
+      };
+    }
+
+    // Script execution timeout — scale up for large bundles (e.g. TypeScript ~5MB)
+    const SCRIPT_TIMEOUT = code.length > 500_000 ? 60_000 : 15_000;
+    let scriptTimedOut = false;
+    const runStart = performance.now();
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      _st.scriptTimeoutId = setTimeout(() => {
+        scriptTimedOut = true;
+        reject(new ProcessExitError(124));
+      }, SCRIPT_TIMEOUT);
+    });
+
+    try {
+      result = await Promise.race([
+        fn(fakeConsole, fakeProcess, entryRequire, FakeBuffer, entryFilename, entryDirname, {
+          fs: ctx.fs,
+          shell: ctx.shell,
+          env: ctx.env,
+          cwd: ctx.cwd,
+        }, fakeImportMeta, fakeModule, fakeExports, dynamicImport),
+        timeoutPromise,
+      ]);
+    } catch (e: any) {
+      if (e instanceof ProcessExitError) {
+        _st.exitCode = e.code;
+      } else if (e.message?.includes('extends value') || e.message?.includes('is not a constructor') || e.message?.includes('prototype')) {
+        stderrBuf.push(e.message + '\n');
+        _st.exitCode = 1;
+      } else if (e.name === 'ReferenceError' || e.name === 'TypeError' || e.name === 'SyntaxError') {
+        stderrBuf.push((e.message || String(e)) + '\n');
+        console.error('[node] Runtime error:', e);
+        _st.exitCode = 1;
+      } else {
+        throw e;
+      }
+    }
+
+    // Clean up script timeout
+    if (_st.scriptTimeoutId) { clearTimeout(_st.scriptTimeoutId); _st.scriptTimeoutId = null; }
+
+    // Wait for pending async operations
+    while (pendingPromises.length > 0) {
+      const current = [...pendingPromises];
+      pendingPromises.length = 0;
+      await Promise.all(current);
+    }
+
+    // Wait for pending timers (max 5s)
+    // Timers still pending after this cap (a 60s timeout) don't keep the script alive
+    let timersOutlasted = false;
+    if (_activeTimers > 0 && _timersDone && !_st.isInteractiveMode) {
+      try {
+        await Promise.race([_timersDone, new Promise((_, rej) => _baseST(() => rej('timer-wait-timeout'), 5000))]);
+      } catch { timersOutlasted = true; }
+    }
+
+    // Restore setTimeout/clearTimeout before deferred exit. Scripts that aren't
+    // interactive keep them until the wait below, so timers they set from async
+    // callbacks still count as activity.
+    if (_st.isInteractiveMode) restoreGlobals(false);
+
+    // Deferred exit wait
+    if (_st.isInteractiveMode || !(_st.exitCalled || scriptTimedOut)) {
+      const DEFERRED_TIMEOUT = _st.isInteractiveMode ? 86400000 : code.length > 500000 ? 300000 : 10000;
+      const deferredTimeout = new Promise<never>((_, reject) => {
+        _baseST(() => reject(new ProcessExitError(124)), DEFERRED_TIMEOUT); // untracked: not script activity
+      });
+      let freshExitPromise = deferredExitPromise;
+      if (_st.exitCalled && _st.isInteractiveMode) {
+        freshExitPromise = new Promise<number>(resolve => {
+          _st.deferredExitResolve = resolve;
+        });
+        _st.exitCalled = false;
+      }
+      // An async script (top-level await, promise chain) is finished once nothing
+      // it started is in flight and it has been quiet briefly, like node exiting on
+      // an empty event loop; don't sit out the whole timeout after it's done.
+      let waitOver = false;
+      const idleExit = _st.isInteractiveMode ? new Promise<number>(() => {}) : new Promise<number>((resolve) => {
+        let outSeen = stdoutBuf.length + stderrBuf.length;
+        let quietSince = performance.now();
+        const poll = () => {
+          if (waitOver) return;
+          const now = performance.now();
+          const out = stdoutBuf.length + stderrBuf.length;
+          // A script can become interactive after its main body returned (Codex's Ink
+          // turns on raw mode once async setup finishes): then it never idles out.
+          if (_st.isInteractiveMode) { quietSince = now; _baseST(poll, 200); return; }
+          if (out !== outSeen || activity.pending > 0 || (_activeTimers > 0 && !timersOutlasted) || pendingPromises.length > 0) {
+            outSeen = out;
+            quietSince = now;
+          }
+          if (activity.last > quietSince) quietSince = activity.last;
+          // Only sync work so far: exit sooner; after async work, allow a longer lull
+          const window = activity.last > runStart ? IDLE_EXIT_MS : IDLE_EXIT_SYNC_MS;
+          if (now - quietSince >= window) resolve(_st.exitCode);
+          else _baseST(poll, 20);
+        };
+        _baseST(poll, 20);
+      });
+      try {
+        const waitCode = await Promise.race([freshExitPromise, deferredTimeout, idleExit]);
+        _st.exitCode = waitCode;
+      } catch (e: any) {
+        if (e instanceof ProcessExitError) {
+          _st.exitCode = e.code;
+        }
+      } finally {
+        waitOver = true;
+      }
+      while (pendingPromises.length > 0) {
+        const current = [...pendingPromises];
+        pendingPromises.length = 0;
+        await Promise.all(current);
+      }
+    }
+    if (!_st.isInteractiveMode) restoreGlobals(false);
+
+    // Flush output
+    if (stdoutBuf.length > 0 && !_st.streamedToTerminal) {
+      // Entries carry their own newlines: console.log adds one, stdout.write doesn't
+      ctx.stdout += stdoutBuf.join('');
+    }
+    if (stderrBuf.length > 0 && !_st.streamedStderr) {
+      ctx.stderr += stderrBuf.join('');
+    }
+
+    if (printResult && !_st.exitCalled) {
+      ctx.stdout += formatArg(result) + '\n';
+    }
+
+    // Clean up
+    if (ctx.terminal && _st.ownsStdinPassthrough) ctx.terminal.exitStdinPassthrough();
+    if (typeof window !== 'undefined') {
+      setTimeout(() => window.removeEventListener('unhandledrejection', suppressRejection), 1000);
+    }
+    restoreGlobals(true);
+
+    return _st.exitCode;
+  } catch (e: any) {
+    // Clean up on error
+    if (ctx.terminal && _st.ownsStdinPassthrough) ctx.terminal.exitStdinPassthrough();
+    if (typeof window !== 'undefined') {
+      setTimeout(() => window.removeEventListener('unhandledrejection', suppressRejection), 1000);
+    }
+    restoreGlobals(true);
+    const msg = e.message || String(e);
+    console.error('[node] Script error:', e);
+    ctx.stderr += `Error: ${msg}\n`;
+    return 1;
+  }
+}

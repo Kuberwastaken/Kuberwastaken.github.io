@@ -1,0 +1,5504 @@
+import { FileSystem } from './filesystem';
+import { CommandRegistry, CommandContext } from './commands/index';
+import type { KuberTerminal } from './terminal';
+import { isAvailableAsPackage, getCompiledModule } from './wasi-packages';
+
+// Lazy-load the WASI runtime (~960 lines) only when WASM execution is needed
+let _wasiRuntime: typeof import('./wasi-runtime') | null = null;
+async function loadWasiRuntime() {
+  if (!_wasiRuntime) _wasiRuntime = await import('./wasi-runtime');
+  return _wasiRuntime;
+}
+
+interface Redirect {
+  type: '>' | '>>' | '<' | '2>' | '2>>' | '2>&1' | '>&-';
+  target: string;
+  fd?: number;
+}
+
+export interface BackgroundJob {
+  id: number;
+  command: string;
+  promise: Promise<number>;
+  status: 'running' | 'done' | 'failed';
+  exitCode: number;
+  abortController?: AbortController;
+}
+
+// Env var names whose values should be masked in terminal output
+const SECRET_ENV_KEYS = [
+  'GITHUB_TOKEN', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GOOGLE_API_KEY',
+  'API_KEY', 'SECRET_KEY', 'ACCESS_TOKEN', 'AUTH_TOKEN',
+];
+
+interface CompletionSpec {
+  words?: string[];
+  funcName?: string;
+  action?: string;
+  prefix?: string;
+  suffix?: string;
+}
+
+/** Sentinel thrown by `break [N]` inside loops */
+class BreakSignal { constructor(public levels: number = 1) {} }
+/** Sentinel thrown by `continue [N]` inside loops */
+class ContinueSignal { constructor(public levels: number = 1) {} }
+/** Sentinel thrown by `return [N]` inside functions */
+class ReturnSignal { constructor(public code: number = 0) {} }
+
+const ENV_PREFIX_RE = /^\s*([A-Za-z_][A-Za-z0-9_]*)=((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s'"|;&<>()])*)(?=\s)/;
+
+/**
+ * Split leading `NAME=value` assignments off a command segment.
+ * Returns null unless at least one assignment is followed by a command.
+ */
+export function splitEnvPrefix(segment: string): { assignments: [string, string][]; rest: string } | null {
+  const assignments: [string, string][] = [];
+  let rest = segment;
+  for (let m = ENV_PREFIX_RE.exec(rest); m; m = ENV_PREFIX_RE.exec(rest)) {
+    const value = m[2].replace(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g, (_all, dq, sq) =>
+      dq !== undefined ? dq.replace(/\\(["\\$`])/g, '$1') : sq);
+    assignments.push([m[1], value]);
+    rest = rest.slice(m[0].length);
+  }
+  if (assignments.length === 0 || !rest.trim() || /^\s*[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=/.test(rest)) return null;
+  // Array assignments (arr=(...)) and bare compound words stay on the existing path
+  if (/^\s*\(/.test(rest)) return null;
+  return { assignments, rest: rest.trimStart() };
+}
+
+/** Runaway-loop guard for while/until/for((;;)); high enough for `while read` over big files */
+const LOOP_ITERATION_LIMIT = 10_000_000;
+/** Let the page paint and handle input during long shell loops */
+const yieldToEventLoop = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/**
+ * Expansion results ($VAR, ${NAME}, $(cmd)) are data: bash never re-reads their
+ * quotes, backslashes, $, or operators (| < > & ;) as syntax. This shell expands into the command text
+ * and tokenizes afterwards, so those characters are swapped for private-use
+ * stand-ins on the way in and swapped back once words are final.
+ */
+const EXPANSION_PROTECT: Record<string, string> = {
+  '"': '\uE000', "'": '\uE001', '\\': '\uE002', '$': '\uE003', '`': '\uE004',
+  '|': '\uE005', '<': '\uE006', '>': '\uE007', '&': '\uE008', ';': '\uE009',
+};
+const EXPANSION_RESTORE: Record<string, string> = Object.fromEntries(Object.entries(EXPANSION_PROTECT).map(([k, v]) => [v, k]));
+export function protectExpansion(value: string): string {
+  return /["'\\$`|<>&;]/.test(value) ? value.replace(/["'\\$`|<>&;]/g, (c) => EXPANSION_PROTECT[c]) : value;
+}
+export function restoreExpansion(text: string): string {
+  return /[\uE000-\uE009]/.test(text) ? text.replace(/[\uE000-\uE009]/g, (c) => EXPANSION_RESTORE[c]) : text;
+}
+
+/** Re-quote already-parsed args so a command can be run again verbatim (time, env, exec, aliases). */
+export function quoteArgsForShell(args: string[]): string {
+  return args.map((a) => (/^[A-Za-z0-9_\-.,/:=@%+]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(' ');
+}
+
+export class Shell {
+  fs: FileSystem;
+  cwd: string = '/home/user';
+  env: Record<string, string> = {};
+  history: string[] = [];
+  commands: CommandRegistry;
+  lastExitCode: number = 0;
+  functions: Record<string, { body: string }> = {};
+  backgroundJobs: Map<number, BackgroundJob> = new Map();
+  /** Shell options: errexit (-e), xtrace (-x), nounset (-u), verbose (-v) */
+  options: Set<string> = new Set();
+  /** Bash-style indexed arrays */
+  arrays: Map<string, string[]> = new Map();
+  /** Bash-style associative arrays (declare -A) */
+  assocArrays: Map<string, Map<string, string>> = new Map();
+  /** Trap handlers: signal → command string */
+  traps: Map<string, string> = new Map();
+  /** Shell aliases: name → replacement string */
+  aliases: Map<string, string> = new Map();
+  /** Namerefs: name → target variable name */
+  namerefs: Map<string, string> = new Map();
+  /** Directory stack for pushd/popd */
+  dirStack: string[] = [];
+  /** Local variable frames for function scoping — stack of {varName → savedValue|undefined} */
+  private localVarStack: Map<string, string | undefined>[] = [];
+  /** Readonly variable names */
+  readonlyVars: Set<string> = new Set();
+  /** Call stack for BASH_SOURCE/caller: {funcName, source} */
+  callStack: { funcName: string; source: string }[] = [];
+  /** Bash shopt options: extglob, nocaseglob, nullglob, dotglob, globstar, etc. */
+  shoptopts: Set<string> = new Set();
+  /** Programmable completion specs: command name → spec */
+  completionSpecs: Map<string, CompletionSpec> = new Map();
+  /** Builtins disabled via `enable -n` */
+  disabledBuiltins: Set<string> = new Set();
+  /** File descriptors for `read -u FD` and `exec N< file` */
+  fileDescriptors: Map<number, { content: string; offset: number }> = new Map();
+  /** Coproc state: { name, pid, output } */
+  coproc: { name: string; pid: number; output: string } | null = null;
+  /** Abort controller for the currently running command (SIGINT) */
+  abortController: AbortController | null = null;
+  /** Current line number for LINENO tracking */
+  currentLine: number = 1;
+  /** Depth of execute() recursion — only top-level resets LINENO */
+  private executeDepth: number = 0;
+  private nextJobId = 1;
+  private terminal?: KuberTerminal;
+
+  constructor(fs: FileSystem, commands: CommandRegistry) {
+    this.fs = fs;
+    this.commands = commands;
+    this.env = {
+      HOME: '/home/user',
+      USER: 'user',
+      SHELL: '/bin/sh',
+      PATH: '/usr/local/bin:/usr/bin:/bin',
+      PWD: '/home/user',
+      TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
+      FORCE_COLOR: '3',
+    };
+    // Load history async (don't block construction)
+    this.loadHistory();
+  }
+
+  private historyFile = '/home/user/.bash_history';
+  private maxHistorySize = 1000;
+
+  /** Load command history from ~/.bash_history */
+  async loadHistory(): Promise<void> {
+    try {
+      const raw = await this.fs.readFile(this.historyFile);
+      const content = typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
+      this.history = content.split('\n')
+        .map((line: string) => line.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').replace(/\x1b\[[0-9;]*[a-zA-Z]/g, ''))
+        .filter((line: string) => line.trim());
+      // Keep only the most recent entries
+      if (this.history.length > this.maxHistorySize) {
+        this.history = this.history.slice(-this.maxHistorySize);
+      }
+    } catch {
+      // File doesn't exist yet, that's fine
+      this.history = [];
+    }
+  }
+
+  /** Save command history to ~/.bash_history */
+  async saveHistory(): Promise<void> {
+    try {
+      // Keep only the most recent entries
+      const toSave = this.history.slice(-this.maxHistorySize);
+      await this.fs.writeFile(this.historyFile, toSave.join('\n') + '\n');
+    } catch (err) {
+      // Silently fail - history is nice to have but not critical
+    }
+  }
+
+  /**
+   * Set the terminal reference for interactive commands like vi.
+   */
+  setTerminal(terminal: KuberTerminal): void {
+    this.terminal = terminal;
+  }
+
+  /**
+   * Create a child shell that shares fs/commands but has its own cwd/env.
+   * Used by spawn to isolate process state from the parent terminal.
+   */
+  /** Get positional parameters $1..$# as an array */
+  private getPositionalArgs(): string[] {
+    const count = parseInt(this.env['#'] || '0', 10);
+    const args: string[] = [];
+    for (let i = 1; i <= count; i++) args.push(this.env[String(i)] || '');
+    return args;
+  }
+
+  /** Pop and restore local variable frame */
+  private restoreLocalVars(): void {
+    const frame = this.localVarStack.pop();
+    if (!frame) return;
+    for (const [varName, savedValue] of frame) {
+      if (savedValue === undefined) delete this.env[varName];
+      else this.env[varName] = savedValue;
+    }
+  }
+
+  fork(): Shell {
+    const child = new Shell(this.fs, this.commands);
+    child.cwd = this.cwd;
+    child.env = { ...this.env };
+    child.functions = { ...this.functions };
+    child.options = new Set(this.options);
+    child.arrays = new Map(Array.from(this.arrays.entries()).map(([k, v]) => [k, [...v]]));
+    child.assocArrays = new Map(Array.from(this.assocArrays.entries()).map(([k, v]) => [k, new Map(v)]));
+    child.traps = new Map(this.traps);
+    child.aliases = new Map(this.aliases);
+    child.namerefs = new Map(this.namerefs);
+    child.dirStack = [...this.dirStack];
+    child.history = this.history; // share history array reference
+    child.completionSpecs = new Map(this.completionSpecs);
+    return child;
+  }
+
+  /**
+   * Replace secret env values in text with '***'.
+   * Used by terminals to mask tokens in output.
+   */
+  maskSecrets(text: string): string {
+    for (const key of SECRET_ENV_KEYS) {
+      const val = this.env[key];
+      if (val && val.length >= 8 && text.includes(val)) {
+        text = text.replaceAll(val, '***');
+      }
+    }
+    return text;
+  }
+
+  // Execute a command string and return { stdout, stderr, exitCode }
+  async exec(input: string, remote: boolean = false): Promise<{ stdout: string; stderr: string; exitCode: number }> {
+    let stdout = '';
+    let stderr = '';
+    const exitCode = await this.execute(
+      input,
+      (s) => { stdout += s; },
+      (s) => { stderr += s; },
+      remote,
+    );
+    return { stdout, stderr, exitCode };
+  }
+
+  private executeBackground(
+    command: string,
+    writeStdout: (s: string) => void,
+    writeStderr?: (s: string) => void,
+  ): number {
+    const jobId = this.nextJobId++;
+    const stderrWriter = writeStderr || writeStdout;
+    const job: BackgroundJob = {
+      id: jobId,
+      command,
+      status: 'running',
+      exitCode: 0,
+      promise: this.execute(command, () => {}, stderrWriter).then(
+        (code) => {
+          job.status = code === 0 ? 'done' : 'failed';
+          job.exitCode = code;
+          return code;
+        },
+        (err) => {
+          job.status = 'failed';
+          job.exitCode = 1;
+          return 1;
+        },
+      ),
+    };
+    this.backgroundJobs.set(jobId, job);
+    writeStdout(`[${jobId}] started\n`);
+    return 0;
+  }
+
+  async execute(
+    line: string,
+    writeStdout: (s: string) => void,
+    writeStderr?: (s: string) => void,
+    remote: boolean = false,
+    terminalOverride?: any,
+    skipHistory: boolean = false,
+  ): Promise<number> {
+    // Stdin handed over by a pipeline whose head was a loop or subshell (see runHeadedPipeline)
+    const injectedStdin = this.injectedStdin;
+    this.injectedStdin = null;
+    // Handle backslash line continuations: \<newline> joins lines
+    const joined = line.replace(/\\\n/g, '');
+    const trimmed = joined.trim();
+    if (!trimmed || trimmed.startsWith('#')) return 0;
+
+    // LINENO tracking: reset at top-level execute, track depth
+    this.executeDepth++;
+    const isTopLevel = this.executeDepth === 1;
+    if (isTopLevel) {
+      this.currentLine = 1;
+      // Set up abort controller for SIGINT (Ctrl+C)
+      this.abortController = new AbortController();
+    }
+
+    // Check for background execution (&)
+    if (trimmed.endsWith('&') && !trimmed.endsWith('&&')) {
+      const bgCmd = trimmed.slice(0, -1).trim();
+      if (bgCmd) {
+        this.executeDepth--;
+        if (isTopLevel) this.abortController = null;
+        return this.executeBackground(bgCmd, writeStdout, writeStderr);
+      }
+    }
+
+    // Split multi-line input into individual statements (respecting heredoc blocks)
+    const statements = this.splitStatements(trimmed);
+    if (statements.length > 1) {
+      let lastExit = 0;
+      let lineOffset = isTopLevel ? 0 : this.currentLine - 1;
+      const firstStmt = statements.findIndex((st) => st.trim() !== '');
+      for (let si = 0; si < statements.length; si++) {
+        const stmt = statements[si];
+        if (!stmt.trim()) { if (isTopLevel) this.currentLine = lineOffset + si + 1; continue; }
+        this.currentLine = lineOffset + si + 1;
+        this.env['LINENO'] = String(this.currentLine);
+        if (si === firstStmt && injectedStdin !== null) this.injectedStdin = injectedStdin;
+        lastExit = await this.execute(stmt, writeStdout, writeStderr, remote, terminalOverride, true);
+        // errexit: abort on non-zero exit code
+        if (this.options.has('errexit') && lastExit !== 0) break;
+      }
+      // Fire EXIT trap at end of top-level multi-line script
+      if (isTopLevel && this.traps.has('EXIT')) {
+        const exitCmd = this.traps.get('EXIT')!;
+        this.traps.delete('EXIT'); // prevent re-entry
+        await this.execute(exitCmd, writeStdout, writeStderr, false, terminalOverride, true);
+      }
+      this.lastExitCode = lastExit;
+      this.env['?'] = String(lastExit);
+      this.executeDepth--;
+      if (isTopLevel) this.abortController = null;
+      return lastExit;
+    }
+
+    // Handle heredocs before anything else
+    const heredoc = this.parseHeredoc(trimmed);
+    const effectiveLine = heredoc ? heredoc.command : trimmed;
+    const heredocStdin = heredoc ? heredoc.body : (injectedStdin ?? '');
+
+    // Strip control characters from history entries (ink UI can leak ANSI/DEL chars)
+    // Only record user-typed commands (not programmatic calls from child_process, spawn, etc.)
+    if (!skipHistory) {
+      const sanitized = trimmed.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '');
+      if (sanitized.trim()) {
+        this.history.push(sanitized);
+        this.saveHistory(); // Persist to disk (async, don't await)
+      }
+    }
+
+    let stderrWriter = writeStderr || writeStdout;
+    // The caller's writers; builtins in a pipeline or with redirects write to capture buffers instead
+    const outerStdout = writeStdout;
+    const outerStderr = stderrWriter;
+
+    // Check for function definition: name() { ... } or function name { ... }
+    const funcDef = this.parseFunctionDef(effectiveLine);
+    if (funcDef) {
+      this.functions[funcDef.name] = { body: funcDef.body };
+      this.executeDepth--;
+      if (isTopLevel) this.abortController = null;
+      return 0;
+    }
+
+    // Update LINENO before executing commands
+    this.env['LINENO'] = String(this.currentLine);
+
+    // NOTE: Control structures, (( )), and subshells are handled inside the
+    // parseCompound loop below. This ensures that semicolons AFTER a control
+    // structure closing keyword (fi, done, esac) are properly split.
+    // e.g., "if [ $x -eq 1 ]; then break; fi; echo $x" → two compounds.
+
+    // Split into compound commands: &&, ||, ;
+    const compounds = this.parseCompound(effectiveLine);
+    let exitCode = 0;
+
+    for (const compound of compounds) {
+      // Check conditional
+      if (compound.operator === '&&' && exitCode !== 0) continue;
+      if (compound.operator === '||' && exitCode === 0) continue;
+
+      // Check for function definition in this compound
+      const compFuncDef = this.parseFunctionDef(compound.command.trim());
+      if (compFuncDef) {
+        this.functions[compFuncDef.name] = { body: compFuncDef.body };
+        continue;
+      }
+
+      const trimmedCmd = compound.command.trim();
+
+      // Check for (( expr )) arithmetic command in compound
+      if (trimmedCmd.startsWith('((') && trimmedCmd.endsWith('))')) {
+        const expr = trimmedCmd.slice(2, -2).trim();
+        exitCode = this.evalArithmetic(expr) !== 0 ? 0 : 1;
+        this.lastExitCode = exitCode;
+        this.env['?'] = String(exitCode);
+        continue;
+      }
+
+      // A loop, if, or subshell piped onward (`for …; done | tail -1`): run the head,
+      // then the rest of the pipeline on its output
+      if (this.isControlStructure(trimmedCmd) || trimmedCmd.startsWith('(')) {
+        const parts = splitTopLevelPipes(trimmedCmd);
+        if (parts.length > 1) {
+          exitCode = await this.runHeadedPipeline(parts, heredocStdin, writeStdout, stderrWriter, terminalOverride);
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          continue;
+        }
+      }
+
+      // Check if compound is a subshell: (commands)
+      if (trimmedCmd.startsWith('(') && trimmedCmd.endsWith(')')) {
+        const inner = trimmedCmd.slice(1, -1).trim();
+        if (inner) {
+          const child = this.fork();
+          const result = await child.exec(inner);
+          if (result.stdout) writeStdout(result.stdout.replace(/\n/g, '\r\n'));
+          if (result.stderr) stderrWriter(result.stderr.replace(/\n/g, '\r\n'));
+          exitCode = result.exitCode;
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          continue;
+        }
+      }
+
+      // Check if compound is a control structure BEFORE variable expansion
+      // (control structures handle their own expansion internally to support loop variables)
+      if (this.isControlStructure(trimmedCmd)) {
+        exitCode = await this.execControlStructure(trimmedCmd, writeStdout, stderrWriter);
+        this.lastExitCode = exitCode;
+        this.env['?'] = String(exitCode);
+        continue;
+      }
+
+      // Control structures after a pipe (`echo y | while read l; do …; done`) expand
+      // their own words as they run (loop variables), so only the other segments
+      // are expanded up front
+      let pipeline: string[];
+      const rawSegments = splitTopLevelPipes(compound.command);
+      if (rawSegments.length > 1 && rawSegments.some(seg => this.isControlStructure(seg))) {
+        pipeline = [];
+        for (const seg of rawSegments) {
+          pipeline.push(this.isControlStructure(seg) ? seg : await this.expandWords(seg, stderrWriter));
+        }
+      } else {
+        pipeline = this.parsePipeline(await this.expandWords(quoteAssignmentValues(compound.command), stderrWriter));
+      }
+
+      // Check for ! negation prefix
+      let negateExit = false;
+      if (pipeline.length > 0 && pipeline[0].trim().startsWith('! ')) {
+        negateExit = true;
+        pipeline[0] = pipeline[0].trim().slice(2);
+      } else if (pipeline.length > 0 && pipeline[0].trim() === '!') {
+        // Bare ! with pipeline after
+        negateExit = true;
+        pipeline.shift();
+      }
+
+      let lastOutput = '';
+      exitCode = 0;
+      const pipeExitCodes: number[] = [];
+      // Env from `NAME=value cmd` prefixes, restored once the pipeline finishes
+      const prefixEnvSaved = new Map<string, string | undefined>();
+      // Output of a builtin/function/loop that must be piped on or redirected
+      let capture: { out: string; err: string; redirects: Redirect[]; isLast: boolean } | null = null;
+      const flushCapture = async () => {
+        if (!capture) return;
+        const c = capture;
+        capture = null;
+        writeStdout = outerStdout;
+        stderrWriter = outerStderr;
+        lastOutput = await this.applyOutputRedirects(
+          c.out.replace(/\r\n/g, '\n'), c.err.replace(/\r\n/g, '\n'), c.redirects, c.isLast, writeStdout, stderrWriter);
+      };
+      const startCapture = (redirects: Redirect[], isLast: boolean) => {
+        const c = { out: '', err: '', redirects, isLast };
+        capture = c;
+        writeStdout = (t: string) => { c.out += t; };
+        stderrWriter = (t: string) => { c.err += t; };
+      };
+
+      for (let i = 0; i < pipeline.length; i++) {
+        // A builtin that captured its output `continue`d here: pipe/redirect it now
+        await flushCapture();
+
+        // Check for SIGINT (abort)
+        if (this.abortController?.signal.aborted) {
+          exitCode = 130; // 128 + SIGINT(2)
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          break;
+        }
+
+        let segment = pipeline[i];
+
+        // `NAME=value cmd args`: export NAME to cmd only, like POSIX shells do
+        const envPrefix = splitEnvPrefix(segment);
+        if (envPrefix) {
+          for (const [key, value] of envPrefix.assignments) {
+            if (!prefixEnvSaved.has(key)) {
+              prefixEnvSaved.set(key, Object.prototype.hasOwnProperty.call(this.env, key) ? this.env[key] : undefined);
+            }
+            this.env[key] = value;
+          }
+          segment = envPrefix.rest;
+        }
+
+        // A subshell after a pipe: `echo abc | (cat)`
+        const trimmedSeg = segment.trim();
+        if (i > 0 && trimmedSeg.startsWith('(') && trimmedSeg.endsWith(')') && !trimmedSeg.startsWith('((')) {
+          const pipeStdin = lastOutput;
+          lastOutput = '';
+          startCapture([], i === pipeline.length - 1);
+          exitCode = await this.fork().executeWithStdin(trimmedSeg.slice(1, -1).trim(), pipeStdin, writeStdout, stderrWriter);
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          continue;
+        }
+
+        // Check if this pipeline segment is a control structure (e.g. `echo foo | while ...`)
+        if (this.isControlStructure(segment.trim())) {
+          const pipeStdin = i > 0 ? lastOutput : '';
+          lastOutput = '';
+          if (i < pipeline.length - 1) startCapture([], false);
+          exitCode = await this.execControlStructurePiped(segment.trim(), pipeStdin, writeStdout, stderrWriter);
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          continue;
+        }
+
+        const { args, redirects, hereString } = this.parseSegment(segment);
+
+        if (args.length === 0) continue;
+
+        // Builtins and functions write straight to the writers; when this segment
+        // feeds a pipe or has output redirects, collect that output instead
+        const isLastSegment = i === pipeline.length - 1;
+        if (!isLastSegment || redirects.some(r => r.type !== '<')) startCapture(redirects, isLastSegment);
+        // Stdin for builtins that run commands in a nested execute (eval, sh -c, aliases, functions)
+        const nestedStdin = i > 0 ? lastOutput : (hereString ?? heredocStdin);
+
+        // Expand glob patterns in args (but not quoted ones marked with \x01)
+        const globResult = await this.expandGlobs(args, stderrWriter);
+        if (globResult === null) {
+          // failglob: unmatched glob pattern — abort this command
+          exitCode = 1;
+          this.lastExitCode = 1;
+          this.env['?'] = '1';
+          lastOutput = '';
+          continue;
+        }
+        let expandedArgs = globResult;
+
+        // Expand process substitution: <(cmd) and >(cmd)
+        expandedArgs = await this.expandProcessSubstitution(expandedArgs, stderrWriter);
+
+        const cmdName = expandedArgs[0];
+        const cmdArgs = expandedArgs.slice(1);
+
+        // Handle [[ ... ]] as inline test command
+        if (cmdName === '[[') {
+          const closingIdx = cmdArgs.indexOf(']]');
+          const testArgs = closingIdx >= 0 ? cmdArgs.slice(0, closingIdx) : cmdArgs;
+          exitCode = await this.evalTest(testArgs.join(' '));
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Handle /bin/sh, /bin/bash, /bin/zsh — dispatch to shell
+        if (/^\/bin\/(sh|bash|zsh)$/.test(cmdName)) {
+          const cIdx = cmdArgs.findIndex(a => /^-\w*c$/.test(a));
+          if (cIdx >= 0 && cIdx + 1 < cmdArgs.length) {
+            // /bin/sh -c "command" → execute command
+            // `sh -c CMD [NAME ARGS...]`: only CMD is the command string
+            const shellCmd = cmdArgs[cIdx + 1];
+            this.injectedStdin = nestedStdin;
+            exitCode = await this.execute(shellCmd, writeStdout, stderrWriter, false, terminalOverride || this.terminal, true);
+          } else {
+            // /bin/sh script.sh or /bin/sh (no args)
+            const scripts = cmdArgs.filter(a => !a.startsWith('-'));
+            if (scripts.length > 0) {
+              const scriptPath = this.fs.resolvePath(scripts[0], this.cwd);
+              try {
+                const content = await this.fs.readFile(scriptPath, 'utf8') as string;
+                const shCtx: CommandContext = { args: scripts.slice(1), fs: this.fs, cwd: this.cwd, env: this.env, stdin: '', stdout: '', stderr: '', shell: this, terminal: terminalOverride || this.terminal };
+                exitCode = await this.executeShellScript(content, scripts.slice(1), shCtx, writeStdout, stderrWriter);
+              } catch (e: any) {
+                stderrWriter(`kuber: ${scripts[0]}: ${e.message}\r\n`);
+                exitCode = 1;
+              }
+            } else {
+              exitCode = 0; // bare /bin/sh with flags only → no-op
+            }
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Handle /usr/bin/env CMD ARGS → execute CMD ARGS
+        if (cmdName === '/usr/bin/env' || cmdName === '/bin/env') {
+          if (cmdArgs.length > 0) {
+            const envCmd = quoteArgsForShell(cmdArgs);
+            this.injectedStdin = nestedStdin;
+            exitCode = await this.execute(envCmd, writeStdout, stderrWriter, false, terminalOverride || this.terminal, true);
+          } else {
+            // bare env → print environment
+            this.injectedStdin = nestedStdin;
+            exitCode = await this.execute('env', writeStdout, stderrWriter, false, terminalOverride || this.terminal, true);
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Alias expansion: if cmdName matches an alias, replace it
+        if (this.aliases.has(cmdName)) {
+          const aliasValue = this.aliases.get(cmdName)!;
+          const fullCmd = aliasValue + (cmdArgs.length > 0 ? ' ' + quoteArgsForShell(cmdArgs) : '');
+          this.injectedStdin = nestedStdin;
+          exitCode = await this.execute(fullCmd, writeStdout, stderrWriter, false, terminalOverride || this.terminal, true);
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Handle . as alias for source
+        const effectiveCmdName = cmdName === '.' ? 'source' : cmdName;
+
+        // xtrace: echo command to stderr before executing
+        if (this.options.has('xtrace')) {
+          stderrWriter(`+ ${[effectiveCmdName, ...cmdArgs].join(' ')}\r\n`);
+        }
+
+        // Handle array assignment: arr=(a b c) or arr[N]=val
+        if (effectiveCmdName.includes('=') && !effectiveCmdName.startsWith('=')) {
+          const eqIdx = cmdName.indexOf('=');
+          const key = cmdName.substring(0, eqIdx);
+          const val = cmdName.substring(eqIdx + 1);
+
+          // Array append: name+=(elem1 elem2)
+          if (key.endsWith('+') && val.startsWith('(') && (val.endsWith(')') || cmdArgs.length > 0)) {
+            const arrName = key.slice(0, -1);
+            let elements: string;
+            if (val.endsWith(')')) {
+              elements = val.slice(1, -1);
+            } else {
+              const fullVal = [val, ...cmdArgs].join(' ');
+              const closeIdx = fullVal.indexOf(')');
+              elements = closeIdx >= 0 ? fullVal.slice(1, closeIdx) : fullVal.slice(1);
+            }
+            const newElems = elements.trim() ? this.tokenize(elements) : [];
+            const existing = this.arrays.get(arrName) || [];
+            existing.push(...newElems.map(a => a.replace(/\x01/g, '')));
+            this.arrays.set(arrName, existing);
+            continue;
+          }
+
+          // Array assignment: name=(elem1 elem2 elem3)
+          if (val.startsWith('(') && (val.endsWith(')') || cmdArgs.length > 0)) {
+            let elements: string;
+            if (val.endsWith(')')) {
+              elements = val.slice(1, -1);
+            } else {
+              // Multi-token: name=(a b c) got split, reconstruct
+              const fullVal = [val, ...cmdArgs].join(' ');
+              const closeIdx = fullVal.indexOf(')');
+              elements = closeIdx >= 0 ? fullVal.slice(1, closeIdx) : fullVal.slice(1);
+            }
+            const arr = elements.trim() ? this.tokenize(elements) : [];
+            this.arrays.set(key, arr.map(a => a.replace(/\x01/g, '')));
+            continue;
+          }
+
+          // Indexed or associative array element assignment: arr[key]=val
+          const bracketMatch = key.match(/^(\w+)\[(.+)\]$/);
+          if (bracketMatch) {
+            const arrName = bracketMatch[1];
+            const idxKey = bracketMatch[2];
+            // Associative array?
+            if (this.assocArrays.has(arrName)) {
+              this.assocArrays.get(arrName)!.set(idxKey, val);
+              continue;
+            }
+            // Indexed array (numeric index)
+            const numIdx = parseInt(idxKey, 10);
+            if (!isNaN(numIdx)) {
+              const arr = this.arrays.get(arrName) || [];
+              while (arr.length <= numIdx) arr.push('');
+              arr[numIdx] = val;
+              this.arrays.set(arrName, arr);
+            }
+            continue;
+          }
+
+          // Regular variable assignment: FOO=bar
+          if (this.readonlyVars.has(key)) {
+            stderrWriter(`${key}: readonly variable\r\n`);
+            exitCode = 1;
+            this.lastExitCode = exitCode;
+            this.env['?'] = String(exitCode);
+            lastOutput = '';
+            continue;
+          }
+          this.env[key] = val;
+          if (key === 'PWD') this.cwd = val;
+          // `a=1 b=2` assigns both
+          for (const extra of cmdArgs) {
+            const em = extra.match(/^([A-Za-z_][A-Za-z0-9_]*)=([\s\S]*)$/);
+            if (!em) break;
+            if (this.readonlyVars.has(em[1])) { stderrWriter(`${em[1]}: readonly variable\r\n`); exitCode = 1; continue; }
+            this.env[em[1]] = em[2];
+          }
+          // Persist API keys to localStorage
+          const persistKeys: Record<string, string> = {
+            ANTHROPIC_API_KEY: 'kuber_anthropic_key',
+            OPENAI_API_KEY: 'kuber_openai_key',
+            GOOGLE_API_KEY: 'kuber_google_key',
+          };
+          if (persistKeys[key] && typeof localStorage !== 'undefined') {
+            localStorage.setItem(persistKeys[key], val);
+          }
+          continue;
+        }
+
+        // Check if this builtin has been disabled via `enable -n`
+        // If disabled, skip the builtin dispatch and fall through to external command lookup
+        const _builtinDisabled = this.disabledBuiltins.has(effectiveCmdName);
+
+        // Shell builtin: time — measure command execution time
+        if (!_builtinDisabled && effectiveCmdName === 'time') {
+          // Args are already parsed and expanded; quote them so re-running doesn't re-split `;` or quotes
+          const timeCmd = quoteArgsForShell(cmdArgs);
+          const start = performance.now();
+          if (timeCmd) {
+            this.injectedStdin = nestedStdin;
+            exitCode = await this.execute(timeCmd, writeStdout, stderrWriter);
+          }
+          const elapsed = (performance.now() - start) / 1000;
+          const mins = Math.floor(elapsed / 60);
+          const secs = elapsed % 60;
+          stderrWriter(`\nreal\t${mins}m${secs.toFixed(3)}s\r\n`);
+          stderrWriter(`user\t0m0.000s\r\n`);
+          stderrWriter(`sys\t0m0.000s\r\n`);
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: caller — print call stack info
+        if (!_builtinDisabled && effectiveCmdName === 'caller') {
+          const frameNum = cmdArgs.length > 0 ? parseInt(cmdArgs[0], 10) : 0;
+          if (this.callStack.length > frameNum) {
+            const frame = this.callStack[this.callStack.length - 1 - frameNum];
+            writeStdout(`1 ${frame.funcName} ${frame.source}\r\n`);
+            exitCode = 0;
+          } else {
+            exitCode = 1;
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtins: eval, setopt, shopt
+        if (!_builtinDisabled && effectiveCmdName === 'eval') {
+          // Execute remaining args as a shell command
+          const evalCmd = cmdArgs.join(' ');
+          if (evalCmd) {
+            this.injectedStdin = nestedStdin;
+            exitCode = await this.execute(evalCmd, writeStdout, stderrWriter);
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+        if (!_builtinDisabled && effectiveCmdName === 'setopt') {
+          // zsh shell options — no-op in Kuber
+          continue;
+        }
+        if (!_builtinDisabled && effectiveCmdName === 'shopt') {
+          const allShopts = ['extglob', 'nocaseglob', 'nullglob', 'dotglob', 'globstar',
+            'failglob', 'nocasematch', 'lastpipe', 'expand_aliases', 'sourcepath',
+            'checkwinsize', 'histappend', 'cmdhist', 'lithist', 'xpg_echo'];
+          let mode: 's' | 'u' | 'p' | 'q' | null = null;
+          const optNames: string[] = [];
+          for (const a of cmdArgs) {
+            if (a === '-s') mode = 's';
+            else if (a === '-u') mode = 'u';
+            else if (a === '-p') mode = 'p';
+            else if (a === '-q') mode = 'q';
+            else optNames.push(a);
+          }
+          if (mode === 's') {
+            for (const opt of optNames) {
+              if (!allShopts.includes(opt)) { stderrWriter(`shopt: ${opt}: invalid shell option name\r\n`); exitCode = 1; continue; }
+              this.shoptopts.add(opt);
+            }
+          } else if (mode === 'u') {
+            for (const opt of optNames) {
+              if (!allShopts.includes(opt)) { stderrWriter(`shopt: ${opt}: invalid shell option name\r\n`); exitCode = 1; continue; }
+              this.shoptopts.delete(opt);
+            }
+          } else if (mode === 'q') {
+            // Query: exit 0 if all named options are set, 1 otherwise
+            exitCode = 0;
+            for (const opt of optNames) {
+              if (!this.shoptopts.has(opt)) { exitCode = 1; break; }
+            }
+          } else {
+            // Print: -p or default (no mode flag)
+            const toShow = optNames.length > 0 ? optNames : allShopts;
+            for (const opt of toShow) {
+              if (!allShopts.includes(opt)) { stderrWriter(`shopt: ${opt}: invalid shell option name\r\n`); exitCode = 1; continue; }
+              writeStdout(`${opt}\t\t${this.shoptopts.has(opt) ? 'on' : 'off'}\r\n`);
+            }
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+        if (!_builtinDisabled && (effectiveCmdName === 'declare' || effectiveCmdName === 'typeset' || effectiveCmdName === 'local')) {
+          // declare -n ref=target → nameref
+          if (cmdArgs.includes('-n')) {
+            for (const arg of cmdArgs) {
+              if (arg.startsWith('-')) continue;
+              const eqIdx = arg.indexOf('=');
+              if (eqIdx >= 0) {
+                this.namerefs.set(arg.slice(0, eqIdx), arg.slice(eqIdx + 1));
+              }
+            }
+            continue;
+          }
+          // declare -A name → associative array
+          if (cmdArgs.includes('-A')) {
+            for (const arg of cmdArgs) {
+              if (arg.startsWith('-')) continue;
+              if (!this.assocArrays.has(arg)) this.assocArrays.set(arg, new Map());
+            }
+            continue;
+          }
+          // declare -a name → indexed array
+          if (cmdArgs.includes('-a')) {
+            for (const arg of cmdArgs) {
+              if (arg.startsWith('-')) continue;
+              if (!this.arrays.has(arg)) this.arrays.set(arg, []);
+            }
+            continue;
+          }
+          // Parse flags for declare/typeset/local
+          const isLocal = effectiveCmdName === 'local';
+          let declFlags = '';
+          const declPositional: string[] = [];
+          for (const arg of cmdArgs) {
+            if (arg.startsWith('-') && /^-[xrilupg]+$/.test(arg)) { declFlags += arg.slice(1); continue; }
+            if (arg.startsWith('-')) continue; // skip other flags
+            declPositional.push(arg);
+          }
+          // declare -p: show variable values
+          if (declFlags.includes('p') && declPositional.length > 0) {
+            for (const name of declPositional) {
+              const val = this.env[name];
+              if (val !== undefined) writeStdout(`declare -- ${name}="${val}"\r\n`);
+            }
+            continue;
+          }
+          for (const arg of declPositional) {
+            const eqIdx = arg.indexOf('=');
+            const varName = eqIdx >= 0 ? arg.slice(0, eqIdx) : arg;
+            let value = eqIdx >= 0 ? arg.slice(eqIdx + 1) : undefined;
+            // Apply type transformations
+            if (value !== undefined) {
+              if (declFlags.includes('i')) value = String(parseInt(value) || 0);
+              if (declFlags.includes('l')) value = value.toLowerCase();
+              if (declFlags.includes('u')) value = value.toUpperCase();
+            }
+            // Save old value in local var frame if inside a function
+            const isGlobal = declFlags.includes('g');
+            if (isLocal && !isGlobal && this.localVarStack.length > 0) {
+              const frame = this.localVarStack[this.localVarStack.length - 1];
+              if (!frame.has(varName)) {
+                frame.set(varName, varName in this.env ? this.env[varName] : undefined);
+              }
+            }
+            if (value !== undefined) {
+              this.env[varName] = value;
+            } else {
+              if (!(varName in this.env)) this.env[varName] = '';
+            }
+            // declare -r marks variable readonly
+            if (declFlags.includes('r')) {
+              this.readonlyVars.add(varName);
+            }
+          }
+          continue;
+        }
+
+        // Shell builtin: read
+        if (!_builtinDisabled && effectiveCmdName === 'read') {
+          // Parse flags: -r (raw), -a (array), -p (prompt), -d (delimiter), -n (nchars), -s (silent), -t (timeout), -u (fd)
+          let rawMode = false;
+          let arrayMode = false;
+          let readDelim = '\n';
+          let readNchars = -1;
+          let readTimeout = -1;
+          let readFd = -1;
+          const readVars: string[] = [];
+          for (let ri = 0; ri < cmdArgs.length; ri++) {
+            const a = cmdArgs[ri];
+            if (a === '-r') rawMode = true;
+            else if (a === '-a') arrayMode = true;
+            else if (a === '-s') { /* silent - no-op in non-interactive */ }
+            else if (a === '-p' && ri + 1 < cmdArgs.length) { ri++; /* skip prompt text */ }
+            else if (a === '-d' && ri + 1 < cmdArgs.length) { readDelim = cmdArgs[++ri]; }
+            else if (a === '-n' && ri + 1 < cmdArgs.length) { readNchars = parseInt(cmdArgs[++ri], 10) || -1; }
+            else if (a.startsWith('-n') && a.length > 2) { readNchars = parseInt(a.slice(2), 10) || -1; }
+            else if (a.startsWith('-d') && a.length > 2) { readDelim = a.slice(2); }
+            else if (a === '-t' && ri + 1 < cmdArgs.length) { readTimeout = parseFloat(cmdArgs[++ri]) || 0; }
+            else if (a.startsWith('-t') && a.length > 2) { readTimeout = parseFloat(a.slice(2)) || 0; }
+            else if (a === '-u' && ri + 1 < cmdArgs.length) { readFd = parseInt(cmdArgs[++ri], 10); }
+            else if (a.startsWith('-u') && a.length > 2) { readFd = parseInt(a.slice(2), 10); }
+            else if (!a.startsWith('-')) readVars.push(a);
+          }
+          // Read one line from stdin — prefer FD, then the command's own <<< / <,
+          // then piped stdin (__PIPE_STDIN), then pipe, then heredoc
+          let readInput = '';
+          const stdinRedirect = redirects.find(r => r.type === '<' && r.fd === undefined);
+          let redirectInput: string | undefined = hereString;
+          if (redirectInput === undefined && stdinRedirect) {
+            try {
+              redirectInput = stdinRedirect.target === '/dev/null' ? ''
+                : await this.fs.readFile(this.fs.resolvePath(stdinRedirect.target, this.cwd), 'utf8') as string;
+            } catch (e: any) {
+              stderrWriter(`kuber: ${stdinRedirect.target}: ${e.message}\r\n`);
+              exitCode = 1;
+              this.lastExitCode = 1;
+              this.env['?'] = '1';
+              lastOutput = '';
+              continue;
+            }
+          }
+          // An explicit redirect doesn't consume the enclosing loop's piped stdin
+          const hasPipeStdin = redirectInput === undefined && '__PIPE_STDIN' in this.env;
+          if (readFd >= 0 && this.fileDescriptors.has(readFd)) {
+            // Read from file descriptor
+            const fd = this.fileDescriptors.get(readFd)!;
+            readInput = fd.content.slice(fd.offset);
+          } else if (redirectInput !== undefined) {
+            readInput = redirectInput;
+          } else if (hasPipeStdin) {
+            readInput = this.env['__PIPE_STDIN'];
+          } else {
+            readInput = i > 0 ? lastOutput : (heredocStdin || '');
+          }
+          // Handle -t 0: check if input is available (non-blocking)
+          if (readTimeout === 0) {
+            exitCode = readInput.length > 0 ? 0 : 1;
+            this.lastExitCode = exitCode;
+            this.env['?'] = String(exitCode);
+            lastOutput = '';
+            continue;
+          }
+          // Handle -t N: timeout (for non-piped/non-interactive, just check availability)
+          if (readTimeout > 0 && !readInput) {
+            // No input available and timeout specified → exit 142 (128 + SIGALRM(14))
+            exitCode = 142;
+            this.lastExitCode = exitCode;
+            this.env['?'] = String(exitCode);
+            lastOutput = '';
+            continue;
+          }
+          let readLine: string;
+          let remaining: string;
+          if (readNchars > 0) {
+            readLine = readInput.slice(0, readNchars);
+            remaining = readInput.slice(readNchars);
+          } else {
+            const delimIdx = readInput.indexOf(readDelim);
+            if (delimIdx >= 0) {
+              readLine = readInput.slice(0, delimIdx);
+              remaining = readInput.slice(delimIdx + readDelim.length);
+            } else {
+              readLine = readInput;
+              remaining = '';
+            }
+          }
+          // Consume the line from source so next read gets the next line
+          if (readFd >= 0 && this.fileDescriptors.has(readFd)) {
+            const fd = this.fileDescriptors.get(readFd)!;
+            fd.offset = fd.content.length - remaining.length;
+          } else if (hasPipeStdin) {
+            this.env['__PIPE_STDIN'] = remaining;
+          }
+          const processed = rawMode ? readLine : readLine.replace(/\\(.)/g, '$1');
+          // Use IFS for splitting (default: space/tab/newline)
+          const ifs = this.env['IFS'] ?? ' \t\n';
+          const ifsRegex = ifs === ' \t\n' ? /\s+/ : new RegExp('[' + ifs.replace(/[-[\]{}()*+?.,\\^$|#]/g, '\\$&') + ']+');
+          if (arrayMode) {
+            const arrName = readVars[0] || 'MAPFILE';
+            const words = processed.split(ifsRegex).filter(Boolean);
+            this.arrays.set(arrName, words);
+            exitCode = readLine.length > 0 ? 0 : 1;
+            this.lastExitCode = exitCode;
+            this.env['?'] = String(exitCode);
+            lastOutput = '';
+            continue;
+          }
+          if (readVars.length === 0) {
+            this.env['REPLY'] = processed;
+          } else if (readVars.length === 1) {
+            this.env[readVars[0]] = processed;
+          } else {
+            // Split into words using IFS, last var gets the remainder
+            const words = processed.split(ifsRegex);
+            const joinChar = ifs[0] || ' ';
+            for (let vi = 0; vi < readVars.length; vi++) {
+              if (vi === readVars.length - 1) {
+                this.env[readVars[vi]] = words.slice(vi).join(joinChar);
+              } else {
+                this.env[readVars[vi]] = words[vi] || '';
+              }
+            }
+          }
+          exitCode = readLine.length > 0 ? 0 : 1;
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: mapfile / readarray
+        if (!_builtinDisabled && (effectiveCmdName === 'mapfile' || effectiveCmdName === 'readarray')) {
+          // Parse flags: -t (strip), -d (delimiter), -s (skip N lines), -n (count), -C callback, -c quantum
+          let mapDelim = '\n';
+          let mapSkip = 0;
+          let mapCount = -1;
+          let mapCallback = '';
+          let mapQuantum = 5000;
+          let arrName = 'MAPFILE';
+          for (let mi = 0; mi < cmdArgs.length; mi++) {
+            if (cmdArgs[mi] === '-d' && mi + 1 < cmdArgs.length) { mapDelim = cmdArgs[++mi]; }
+            else if (cmdArgs[mi].startsWith('-d') && cmdArgs[mi].length > 2) { mapDelim = cmdArgs[mi].slice(2); }
+            else if (cmdArgs[mi] === '-s' && mi + 1 < cmdArgs.length) { mapSkip = parseInt(cmdArgs[++mi], 10) || 0; }
+            else if (cmdArgs[mi] === '-n' && mi + 1 < cmdArgs.length) { mapCount = parseInt(cmdArgs[++mi], 10) || -1; }
+            else if (cmdArgs[mi] === '-C' && mi + 1 < cmdArgs.length) { mapCallback = cmdArgs[++mi]; }
+            else if (cmdArgs[mi] === '-c' && mi + 1 < cmdArgs.length) { mapQuantum = parseInt(cmdArgs[++mi], 10) || 5000; }
+            else if (cmdArgs[mi] === '-t') { /* strip - already default */ }
+            else if (!cmdArgs[mi].startsWith('-')) { arrName = cmdArgs[mi]; }
+          }
+          let mapInput = '';
+          const hasPipeStdin = '__PIPE_STDIN' in this.env;
+          if (hasPipeStdin) {
+            mapInput = this.env['__PIPE_STDIN'];
+            delete this.env['__PIPE_STDIN'];
+          } else {
+            mapInput = i > 0 ? lastOutput : (heredocStdin || '');
+          }
+          let lines = mapInput.split(mapDelim);
+          // Remove trailing empty element from trailing delimiter
+          if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+          // Apply skip
+          if (mapSkip > 0) lines = lines.slice(mapSkip);
+          // Apply count
+          if (mapCount >= 0) lines = lines.slice(0, mapCount);
+          this.arrays.set(arrName, lines);
+          // Invoke -C callback every -c quantum lines
+          if (mapCallback && this.functions[mapCallback]) {
+            for (let li = 0; li < lines.length; li++) {
+              if ((li % mapQuantum) === 0) {
+                await this.execFunction(mapCallback, [String(li), lines[li]], writeStdout, stderrWriter);
+              }
+            }
+          }
+          exitCode = 0;
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtins: break and continue (throw sentinels caught by loop handlers)
+        if (effectiveCmdName === 'break') {
+          const levels = cmdArgs.length > 0 ? parseInt(cmdArgs[0], 10) || 1 : 1;
+          throw new BreakSignal(levels);
+        }
+        if (effectiveCmdName === 'continue') {
+          const levels = cmdArgs.length > 0 ? parseInt(cmdArgs[0], 10) || 1 : 1;
+          throw new ContinueSignal(levels);
+        }
+
+        // Shell builtin: return (throw sentinel caught by execFunction)
+        if (effectiveCmdName === 'return') {
+          const code = cmdArgs.length > 0 ? parseInt(cmdArgs[0], 10) || 0 : this.lastExitCode;
+          throw new ReturnSignal(code);
+        }
+
+        // Shell builtin: trap
+        if (!_builtinDisabled && effectiveCmdName === 'trap') {
+          if (cmdArgs.length === 0 || (cmdArgs.length === 1 && cmdArgs[0] === '-p')) {
+            // List all traps
+            for (const [sig, cmd] of this.traps) {
+              writeStdout(`trap -- '${cmd}' ${sig}\r\n`);
+            }
+            exitCode = 0;
+            this.lastExitCode = 0;
+            this.env['?'] = '0';
+            lastOutput = '';
+            continue;
+          }
+          if (cmdArgs[0] === '-l') {
+            // List signal names
+            writeStdout('EXIT ERR INT TERM HUP QUIT DEBUG RETURN\r\n');
+            exitCode = 0;
+            this.lastExitCode = 0;
+            this.env['?'] = '0';
+            lastOutput = '';
+            continue;
+          }
+          // trap -p SIGNAL — show specific trap
+          if (cmdArgs[0] === '-p' && cmdArgs.length > 1) {
+            for (let si = 1; si < cmdArgs.length; si++) {
+              const sig = cmdArgs[si].toUpperCase();
+              const cmd = this.traps.get(sig);
+              if (cmd !== undefined) writeStdout(`trap -- '${cmd}' ${sig}\r\n`);
+            }
+            exitCode = 0;
+            this.lastExitCode = 0;
+            this.env['?'] = '0';
+            lastOutput = '';
+            continue;
+          }
+          if (cmdArgs.length === 1) {
+            // trap SIGNAL — reset trap
+            const sig = cmdArgs[0].toUpperCase();
+            this.traps.delete(sig);
+          } else {
+            // trap 'command' SIGNAL [SIGNAL...]
+            const cmd = cmdArgs[0];
+            for (let si = 1; si < cmdArgs.length; si++) {
+              const sig = cmdArgs[si].toUpperCase();
+              if (cmd === '' || cmd === '-') {
+                this.traps.delete(sig); // reset to default
+              } else {
+                this.traps.set(sig, cmd);
+              }
+            }
+          }
+          exitCode = 0;
+          this.lastExitCode = 0;
+          this.env['?'] = '0';
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: fc (fix command — list/re-execute history)
+        if (!_builtinDisabled && effectiveCmdName === 'fc') {
+          let listMode = false;
+          let reverseMode = false;
+          let reExecMode = false;
+          let substitution: { pat: string; rep: string } | null = null;
+          const fcPositional: string[] = [];
+
+          for (let ai = 0; ai < cmdArgs.length; ai++) {
+            const a = cmdArgs[ai];
+            if (a === '-l') { listMode = true; }
+            else if (a === '-r') { reverseMode = true; }
+            else if (a === '-s') { reExecMode = true; }
+            else if (a === '-e' && cmdArgs[ai + 1] === '-') { reExecMode = true; ai++; }
+            else if (a === '-lr' || a === '-rl') { listMode = true; reverseMode = true; }
+            else if (reExecMode && a.includes('=') && fcPositional.length === 0) {
+              const eqIdx = a.indexOf('=');
+              substitution = { pat: a.slice(0, eqIdx), rep: a.slice(eqIdx + 1) };
+            }
+            else if (!a.startsWith('-')) { fcPositional.push(a); }
+          }
+
+          const hist = this.history;
+
+          if (listMode) {
+            // fc -l [first [last]] — list history entries
+            let first = -16, last = -1;
+            if (fcPositional.length >= 1) {
+              first = this.fcResolveRef(fcPositional[0], hist);
+            }
+            if (fcPositional.length >= 2) {
+              last = this.fcResolveRef(fcPositional[1], hist);
+            }
+            // Normalize negative indices
+            if (first < 0) first = hist.length + first;
+            if (last < 0) last = hist.length + last;
+            first = Math.max(0, first);
+            last = Math.min(hist.length - 1, last);
+            if (first > last) { const tmp = first; first = last; last = tmp; reverseMode = !reverseMode; }
+            const entries: string[] = [];
+            for (let hi = first; hi <= last; hi++) {
+              entries.push(`${hi + 1}\t${hist[hi]}`);
+            }
+            if (reverseMode) entries.reverse();
+            writeStdout(entries.join('\r\n') + '\r\n');
+          } else if (reExecMode) {
+            // fc -s [pat=rep] [cmd] — re-execute (skip the fc command itself in history)
+            let targetIdx = hist.length - 2;
+            if (fcPositional.length > 0) {
+              const ref = fcPositional[fcPositional.length - 1];
+              targetIdx = this.fcResolveRef(ref, hist);
+              if (targetIdx < 0) targetIdx = hist.length + targetIdx;
+            }
+            targetIdx = Math.max(0, Math.min(hist.length - 1, targetIdx));
+            let cmd = hist[targetIdx] || '';
+            if (substitution) {
+              cmd = cmd.replace(substitution.pat, substitution.rep);
+            }
+            writeStdout(cmd + '\r\n');
+            exitCode = await this.execute(cmd, writeStdout, stderrWriter, false, terminalOverride || this.terminal, true);
+          } else {
+            // Default: fc with no flags — in bash opens editor, here just list last 16
+            let first = hist.length - 16, last = hist.length - 1;
+            first = Math.max(0, first);
+            const entries: string[] = [];
+            for (let hi = first; hi <= last; hi++) {
+              entries.push(`${hi + 1}\t${hist[hi]}`);
+            }
+            writeStdout(entries.join('\r\n') + '\r\n');
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtins: type, command -v, hash
+        if (!_builtinDisabled && effectiveCmdName === 'type') {
+          for (const name of cmdArgs) {
+            if (name in this.functions) {
+              writeStdout(`${name} is a function\r\n`);
+            } else if (['cd', 'echo', 'read', 'eval', 'set', 'export', 'source', 'shift',
+                         'declare', 'local', 'typeset', 'true', 'false', 'break', 'continue',
+                         'return', 'trap', 'getopts', 'printf', 'type', 'command', 'hash',
+                         'mapfile', 'readarray', 'select', 'alias', 'unalias', 'pushd', 'popd',
+                         'dirs', 'let', 'exec', 'builtin', 'ulimit', 'umask',
+                         'complete', 'compgen', 'enable', 'disown', 'unset', 'readonly', 'time', 'caller', 'shopt', 'fc'].includes(name)) {
+              writeStdout(`${name} is a shell builtin\r\n`);
+            } else if (this.commands.get(name)) {
+              writeStdout(`${name} is a registered command\r\n`);
+            } else {
+              stderrWriter(`type: ${name}: not found\r\n`);
+              exitCode = 1;
+            }
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+        if (!_builtinDisabled && effectiveCmdName === 'command') {
+          if (cmdArgs[0] === '-v') {
+            // command -v: like which
+            for (const name of cmdArgs.slice(1)) {
+              if (name in this.functions || this.commands.get(name) ||
+                  ['cd', 'echo', 'read', 'eval', 'set', 'export', 'source', 'shift',
+                   'true', 'false', 'break', 'continue', 'return', 'trap', 'printf',
+                   'type', 'command', 'hash', 'mapfile', 'readarray', 'alias', 'unalias',
+                   'pushd', 'popd', 'dirs', 'let', 'exec', 'builtin', 'ulimit', 'umask',
+                   'complete', 'compgen', 'enable', 'disown', 'unset', 'readonly', 'time', 'caller', 'shopt', 'fc'].includes(name)) {
+                writeStdout(`${name}\r\n`);
+              } else {
+                exitCode = 1;
+              }
+            }
+            this.lastExitCode = exitCode;
+            this.env['?'] = String(exitCode);
+            lastOutput = '';
+            continue;
+          }
+          // command NAME args: execute command bypassing functions
+          // Just fall through to normal execution
+        }
+        if (!_builtinDisabled && effectiveCmdName === 'hash') {
+          // hash -r: clear hash table (no-op, we don't cache)
+          writeStdout('hash: hash table empty\r\n');
+          exitCode = 0;
+          this.lastExitCode = 0;
+          this.env['?'] = '0';
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: printf FORMAT [ARGS...]
+        if (!_builtinDisabled && effectiveCmdName === 'printf' && cmdArgs[0] === '-v') {
+          if (cmdArgs.length === 0) {
+            stderrWriter('printf: usage: printf format [arguments]\r\n');
+            exitCode = 1;
+          } else {
+            // Handle -v varname
+            let printfVarName: string | null = null;
+            let printfCmdArgs = cmdArgs;
+            if (cmdArgs[0] === '-v' && cmdArgs.length >= 3) {
+              printfVarName = cmdArgs[1];
+              printfCmdArgs = cmdArgs.slice(2);
+            }
+            const printfResult = formatPrintf(printfCmdArgs[0], printfCmdArgs.slice(1));
+            if (printfVarName) {
+              this.env[printfVarName] = printfResult;
+            } else {
+              writeStdout(printfResult.replace(/\n/g, '\r\n'));
+            }
+            exitCode = 0;
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: getopts OPTSTRING VAR [args...]
+        if (!_builtinDisabled && effectiveCmdName === 'getopts') {
+          if (cmdArgs.length < 2) {
+            stderrWriter('getopts: usage: getopts optstring name [arg ...]\r\n');
+            exitCode = 1;
+          } else {
+            const optstring = cmdArgs[0];
+            const varName = cmdArgs[1];
+            // Use positional params if no extra args
+            const args = cmdArgs.length > 2 ? cmdArgs.slice(2) : this.getPositionalArgs();
+            const optind = parseInt(this.env['OPTIND'] || '1', 10);
+
+            if (optind > args.length) {
+              // No more arguments
+              this.env[varName] = '?';
+              exitCode = 1;
+            } else {
+              const arg = args[optind - 1];
+              if (arg.startsWith('-') && arg.length > 1 && arg !== '--') {
+                const opt = arg[1];
+                const colonIdx = optstring.indexOf(opt);
+                if (colonIdx < 0) {
+                  // Unknown option
+                  this.env[varName] = '?';
+                  this.env['OPTARG'] = opt;
+                  stderrWriter(`getopts: illegal option -- ${opt}\r\n`);
+                  this.env['OPTIND'] = String(optind + 1);
+                  exitCode = 0;
+                } else if (optstring[colonIdx + 1] === ':') {
+                  // Option requires argument
+                  if (arg.length > 2) {
+                    // Argument attached: -fvalue
+                    this.env[varName] = opt;
+                    this.env['OPTARG'] = arg.slice(2);
+                    this.env['OPTIND'] = String(optind + 1);
+                  } else if (optind < args.length) {
+                    // Next argument is the value
+                    this.env[varName] = opt;
+                    this.env['OPTARG'] = args[optind];
+                    this.env['OPTIND'] = String(optind + 2);
+                  } else {
+                    // Missing argument
+                    this.env[varName] = '?';
+                    stderrWriter(`getopts: option requires an argument -- ${opt}\r\n`);
+                    this.env['OPTIND'] = String(optind + 1);
+                  }
+                  exitCode = 0;
+                } else {
+                  // Boolean option
+                  this.env[varName] = opt;
+                  delete this.env['OPTARG'];
+                  // Handle bundled options: -abc
+                  if (arg.length > 2) {
+                    // Rewrite arg to remaining options for next call
+                    args[optind - 1] = '-' + arg.slice(2);
+                  } else {
+                    this.env['OPTIND'] = String(optind + 1);
+                  }
+                  exitCode = 0;
+                }
+              } else {
+                // Non-option argument or --
+                this.env[varName] = '?';
+                if (arg === '--') this.env['OPTIND'] = String(optind + 1);
+                exitCode = 1;
+              }
+            }
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: alias / unalias
+        if (!_builtinDisabled && effectiveCmdName === 'alias') {
+          if (cmdArgs.length === 0) {
+            // List all aliases
+            for (const [name, value] of this.aliases) {
+              writeStdout(`alias ${name}='${value}'\r\n`);
+            }
+          } else {
+            for (const arg of cmdArgs) {
+              const eqIdx = arg.indexOf('=');
+              if (eqIdx >= 0) {
+                this.aliases.set(arg.substring(0, eqIdx), arg.substring(eqIdx + 1));
+              } else {
+                const val = this.aliases.get(arg);
+                if (val !== undefined) {
+                  writeStdout(`alias ${arg}='${val}'\r\n`);
+                } else {
+                  stderrWriter(`alias: ${arg}: not found\r\n`);
+                  exitCode = 1;
+                }
+              }
+            }
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+        if (!_builtinDisabled && effectiveCmdName === 'unalias') {
+          if (cmdArgs.length === 0) {
+            stderrWriter('unalias: usage: unalias [-a] name ...\r\n');
+            exitCode = 1;
+          } else if (cmdArgs[0] === '-a') {
+            this.aliases.clear();
+          } else {
+            for (const name of cmdArgs) {
+              if (!this.aliases.delete(name)) {
+                stderrWriter(`unalias: ${name}: not found\r\n`);
+                exitCode = 1;
+              }
+            }
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: pushd / popd / dirs
+        if (!_builtinDisabled && effectiveCmdName === 'pushd') {
+          if (cmdArgs.length === 0) {
+            // Swap top two entries
+            if (this.dirStack.length === 0) {
+              stderrWriter('pushd: no other directory\r\n');
+              exitCode = 1;
+            } else {
+              const top = this.dirStack.pop()!;
+              this.dirStack.push(this.cwd);
+              try {
+                const resolved = this.fs.resolvePath(top, this.cwd);
+                await this.fs.stat(resolved);
+                this.cwd = resolved;
+                this.env['PWD'] = resolved;
+              } catch {
+                stderrWriter(`pushd: ${top}: No such file or directory\r\n`);
+                exitCode = 1;
+              }
+            }
+          } else {
+            const dir = cmdArgs[0];
+            const resolved = this.fs.resolvePath(dir, this.cwd);
+            try {
+              await this.fs.stat(resolved);
+              this.dirStack.push(this.cwd);
+              this.cwd = resolved;
+              this.env['PWD'] = resolved;
+            } catch {
+              stderrWriter(`pushd: ${dir}: No such file or directory\r\n`);
+              exitCode = 1;
+            }
+          }
+          if (exitCode === 0) {
+            writeStdout(`${this.cwd} ${this.dirStack.slice().reverse().join(' ')}\r\n`);
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+        if (!_builtinDisabled && effectiveCmdName === 'popd') {
+          if (this.dirStack.length === 0) {
+            stderrWriter('popd: directory stack empty\r\n');
+            exitCode = 1;
+          } else {
+            const dir = this.dirStack.pop()!;
+            this.cwd = dir;
+            this.env['PWD'] = dir;
+            writeStdout(`${this.cwd} ${this.dirStack.slice().reverse().join(' ')}\r\n`);
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+        if (!_builtinDisabled && effectiveCmdName === 'dirs') {
+          const stack = [this.cwd, ...this.dirStack.slice().reverse()];
+          writeStdout(stack.join(' ') + '\r\n');
+          this.lastExitCode = 0;
+          this.env['?'] = '0';
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: let "expr" — evaluate arithmetic, return 1 if result is 0
+        if (!_builtinDisabled && effectiveCmdName === 'let') {
+          if (cmdArgs.length === 0) {
+            stderrWriter('let: usage: let expression\r\n');
+            exitCode = 1;
+          } else {
+            let result = 0;
+            for (const expr of cmdArgs) {
+              result = this.evalArithmetic(expr);
+            }
+            exitCode = result === 0 ? 1 : 0;
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: shift — shift positional parameters
+        if (!_builtinDisabled && effectiveCmdName === 'shift') {
+          const n = cmdArgs.length > 0 ? parseInt(cmdArgs[0], 10) : 1;
+          if (isNaN(n) || n < 0) {
+            stderrWriter('shift: numeric argument required\r\n');
+            exitCode = 1;
+          } else {
+            const count = parseInt(this.env['#'] || '0', 10);
+            if (n > count) {
+              stderrWriter(`shift: shift count (${n}) exceeds positional parameter count (${count})\r\n`);
+              exitCode = 1;
+            } else {
+              const args = this.getPositionalArgs();
+              const shifted = args.slice(n);
+              // Clear old params
+              for (let si = 1; si <= count; si++) delete this.env[String(si)];
+              // Set new params
+              for (let si = 0; si < shifted.length; si++) this.env[String(si + 1)] = shifted[si];
+              this.env['#'] = String(shifted.length);
+              this.env['@'] = shifted.join(' ');
+              exitCode = 0;
+            }
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: unset — remove variables or functions
+        if (!_builtinDisabled && effectiveCmdName === 'unset') {
+          let unsetFunc = false;
+          const unsetNames: string[] = [];
+          for (const arg of cmdArgs) {
+            if (arg === '-f') { unsetFunc = true; continue; }
+            if (arg === '-v') { unsetFunc = false; continue; }
+            unsetNames.push(arg);
+          }
+          exitCode = 0;
+          for (const name of unsetNames) {
+            if (unsetFunc) {
+              delete this.functions[name];
+            } else {
+              // Check for array element: arr[idx]
+              const bracketMatch = name.match(/^(\w+)\[(.+)\]$/);
+              if (bracketMatch) {
+                const arrName = bracketMatch[1];
+                const idx = bracketMatch[2];
+                const assoc = this.assocArrays.get(arrName);
+                if (assoc) {
+                  assoc.delete(idx);
+                } else {
+                  const arr = this.arrays.get(arrName);
+                  if (arr) {
+                    const numIdx = parseInt(idx, 10);
+                    if (!isNaN(numIdx) && numIdx >= 0 && numIdx < arr.length) {
+                      arr[numIdx] = '';
+                    }
+                  }
+                }
+              } else if (this.readonlyVars.has(name)) {
+                stderrWriter(`unset: ${name}: cannot unset: readonly variable\r\n`);
+                exitCode = 1;
+              } else {
+                delete this.env[name];
+                this.namerefs.delete(name);
+                this.arrays.delete(name);
+                this.assocArrays.delete(name);
+              }
+            }
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: readonly — mark variables as readonly
+        if (!_builtinDisabled && effectiveCmdName === 'readonly') {
+          exitCode = 0;
+          if (cmdArgs.length === 0 || (cmdArgs.length === 1 && cmdArgs[0] === '-p')) {
+            // List readonly variables
+            for (const name of [...this.readonlyVars].sort()) {
+              const val = this.env[name];
+              writeStdout(`declare -r ${name}${val !== undefined ? `="${val}"` : ''}\r\n`);
+            }
+          } else {
+            for (const arg of cmdArgs) {
+              if (arg === '-p') continue;
+              const eqIdx = arg.indexOf('=');
+              if (eqIdx !== -1) {
+                const name = arg.slice(0, eqIdx);
+                const val = arg.slice(eqIdx + 1);
+                if (this.readonlyVars.has(name)) {
+                  stderrWriter(`readonly: ${name}: readonly variable\r\n`);
+                  exitCode = 1;
+                } else {
+                  this.env[name] = val;
+                  this.readonlyVars.add(name);
+                }
+              } else {
+                this.readonlyVars.add(arg);
+              }
+            }
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: export — set/list exported variables
+        if (!_builtinDisabled && effectiveCmdName === 'export') {
+          exitCode = 0;
+          if (cmdArgs.length === 0 || (cmdArgs.length === 1 && cmdArgs[0] === '-p')) {
+            const lines = Object.entries(this.env)
+              .filter(([k]) => !k.match(/^[0-9?#@*!_$]$/))
+              .map(([k, v]) => `declare -x ${k}="${v}"`)
+              .sort();
+            for (const l of lines) writeStdout(l + '\r\n');
+          } else {
+            for (const arg of cmdArgs) {
+              if (arg === '-p' || arg === '-n') continue;
+              const eqIdx = arg.indexOf('=');
+              if (eqIdx !== -1) {
+                const name = arg.slice(0, eqIdx);
+                const val = arg.slice(eqIdx + 1);
+                this.env[name] = val;
+              }
+              // In browser shell, all variables are effectively exported
+            }
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: set -- args (positional parameter assignment)
+        if (!_builtinDisabled && effectiveCmdName === 'set') {
+          // Check for -- to set positional parameters
+          const ddIdx = cmdArgs.indexOf('--');
+          if (cmdArgs.length === 0) {
+            // Bare `set` lists shell variables, quoted so they can be read back
+            const names = Object.keys(this.env).filter(k => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k) && !k.startsWith('__')).sort();
+            for (const k of names) {
+              const v = this.env[k];
+              writeStdout(`${k}=${/^[A-Za-z0-9_\-.,/:@%+=]*$/.test(v) ? v : `'${v.replace(/'/g, `'\\''`)}'`}\r\n`);
+            }
+            exitCode = 0;
+          } else if (ddIdx >= 0) {
+            const newArgs = cmdArgs.slice(ddIdx + 1);
+            // Clear old positional params
+            const oldCount = parseInt(this.env['#'] || '0', 10);
+            for (let si = 1; si <= oldCount; si++) delete this.env[String(si)];
+            // Set new positional params
+            for (let si = 0; si < newArgs.length; si++) this.env[String(si + 1)] = newArgs[si];
+            this.env['#'] = String(newArgs.length);
+            this.env['@'] = newArgs.join(' ');
+            exitCode = 0;
+          } else {
+            // Handle set -e, -x, etc. inline
+            for (let si = 0; si < cmdArgs.length; si++) {
+              const arg = cmdArgs[si];
+              if (arg === '-o' || arg === '+o') {
+                const optName = cmdArgs[++si];
+                if (!optName) {
+                  const allOpts = ['errexit', 'nounset', 'xtrace', 'verbose', 'noexec', 'pipefail'];
+                  for (const opt of allOpts) {
+                    writeStdout(`${opt}\t\t${this.options.has(opt) ? 'on' : 'off'}\r\n`);
+                  }
+                } else {
+                  const optMap: Record<string, string> = { errexit: 'errexit', nounset: 'nounset', xtrace: 'xtrace', verbose: 'verbose', noexec: 'noexec', pipefail: 'pipefail' };
+                  const mapped = optMap[optName];
+                  if (mapped) {
+                    if (arg === '-o') this.options.add(mapped);
+                    else this.options.delete(mapped);
+                  } else {
+                    stderrWriter(`set: ${optName}: invalid option name\r\n`);
+                    exitCode = 1;
+                  }
+                }
+                continue;
+              }
+              const shortMap: Record<string, string> = { e: 'errexit', u: 'nounset', x: 'xtrace', v: 'verbose', n: 'noexec' };
+              if (arg.startsWith('-') && arg.length > 1 && arg[1] !== '-') {
+                for (let j = 1; j < arg.length; j++) {
+                  const mapped = shortMap[arg[j]];
+                  if (mapped) this.options.add(mapped);
+                }
+              } else if (arg.startsWith('+') && arg.length > 1) {
+                for (let j = 1; j < arg.length; j++) {
+                  const mapped = shortMap[arg[j]];
+                  if (mapped) this.options.delete(mapped);
+                }
+              }
+            }
+            exitCode = 0;
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: source / . — execute script in current shell scope
+        if (!_builtinDisabled && effectiveCmdName === 'source') {
+          if (cmdArgs.length === 0) {
+            stderrWriter('source: filename argument required\r\n');
+            exitCode = 1;
+          } else {
+            const scriptPath = this.fs.resolvePath(cmdArgs[0], this.cwd);
+            try {
+              const raw = await this.fs.readFile(scriptPath);
+              const content = typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
+              // Save/restore LINENO across source calls
+              const savedLine = this.currentLine;
+              const savedDepth = this.executeDepth;
+              this.executeDepth = 0; // source starts a fresh top-level
+              exitCode = await this.execute(content, writeStdout, stderrWriter, false, terminalOverride || this.terminal, true);
+              this.currentLine = savedLine;
+              this.executeDepth = savedDepth;
+              this.env['LINENO'] = String(this.currentLine);
+            } catch (e: any) {
+              stderrWriter(`source: ${cmdArgs[0]}: ${e.message}\r\n`);
+              exitCode = 1;
+            }
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: exec — replace shell with command (in browser, just execute)
+        if (!_builtinDisabled && effectiveCmdName === 'exec') {
+          // Handle FD redirects: exec N< file, exec N> file, exec N<&-
+          for (const redir of redirects) {
+            if (redir.fd !== undefined && redir.type === '<') {
+              try {
+                const content = await this.fs.readFile(this.fs.resolvePath(redir.target, this.cwd), 'utf8') as string;
+                this.fileDescriptors.set(redir.fd, { content, offset: 0 });
+              } catch (e: any) {
+                stderrWriter(`kuber: ${redir.target}: ${e.message}\r\n`);
+                exitCode = 1;
+              }
+            } else if (redir.fd !== undefined && redir.type === '>&-') {
+              this.fileDescriptors.delete(redir.fd);
+            }
+          }
+          if (cmdArgs.length > 0) {
+            const execCmd = quoteArgsForShell(cmdArgs);
+            this.injectedStdin = nestedStdin;
+            exitCode = await this.execute(execCmd, writeStdout, stderrWriter, false, terminalOverride || this.terminal, true);
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell builtin: builtin — run builtin ignoring functions
+        if (!_builtinDisabled && effectiveCmdName === 'builtin') {
+          if (cmdArgs.length > 0) {
+            const builtinCmd = quoteArgsForShell(cmdArgs);
+            // Temporarily remove function override
+            const savedFn = this.functions[cmdArgs[0]];
+            delete this.functions[cmdArgs[0]];
+            this.injectedStdin = nestedStdin;
+            exitCode = await this.execute(builtinCmd, writeStdout, stderrWriter, false, terminalOverride || this.terminal, true);
+            if (savedFn) this.functions[cmdArgs[0]] = savedFn;
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Shell stubs for commonly expected builtins (no-ops that scripts depend on)
+        if (!_builtinDisabled && effectiveCmdName === 'ulimit') {
+          // ulimit -n → file descriptor limit, etc.
+          if (cmdArgs.includes('-n')) { writeStdout('1024\r\n'); }
+          else if (cmdArgs.includes('-s')) { writeStdout('8192\r\n'); }
+          else if (cmdArgs.length === 0 || cmdArgs.includes('-f')) { writeStdout('unlimited\r\n'); }
+          this.lastExitCode = 0;
+          this.env['?'] = '0';
+          lastOutput = '';
+          continue;
+        }
+        if (!_builtinDisabled && effectiveCmdName === 'umask') {
+          if (cmdArgs.length === 0) {
+            writeStdout('0022\r\n');
+          }
+          this.lastExitCode = 0;
+          this.env['?'] = '0';
+          lastOutput = '';
+          continue;
+        }
+        if (!_builtinDisabled && effectiveCmdName === 'compopt') {
+          // Bash completion stub — silent no-op
+          this.lastExitCode = 0;
+          this.env['?'] = '0';
+          lastOutput = '';
+          continue;
+        }
+        if (effectiveCmdName === 'enable') {
+          // enable [-n] [-a] [-p] [name ...]
+          // -n: disable builtins, -a: print all (enabled+disabled), -p: print in reusable format
+          let disableMode = false;
+          let printAll = false;
+          let printMode = false;
+          const names: string[] = [];
+          for (const a of cmdArgs) {
+            if (a === '-n') disableMode = true;
+            else if (a === '-a') printAll = true;
+            else if (a === '-p') printMode = true;
+            else if (!a.startsWith('-')) names.push(a);
+          }
+          // List of all shell builtins
+          const allBuiltins = [
+            '.', ':', '[', 'alias', 'bg', 'bind', 'break', 'builtin', 'caller',
+            'cd', 'command', 'compgen', 'complete', 'compopt', 'continue',
+            'declare', 'dirs', 'disown', 'echo', 'enable', 'eval', 'exec',
+            'exit', 'export', 'false', 'fc', 'fg', 'getopts', 'hash', 'help',
+            'history', 'jobs', 'kill', 'let', 'local', 'logout', 'mapfile',
+            'popd', 'printf', 'pushd', 'pwd', 'read', 'readarray', 'readonly',
+            'return', 'select', 'set', 'shift', 'shopt', 'source', 'test',
+            'time', 'trap', 'true', 'type', 'typeset', 'ulimit', 'umask',
+            'unalias', 'unset', 'wait',
+          ];
+          if (names.length === 0) {
+            // Print mode
+            if (printAll || printMode) {
+              for (const b of allBuiltins) {
+                const disabled = this.disabledBuiltins.has(b);
+                if (printAll || !disabled) {
+                  writeStdout(`enable ${disabled ? '-n ' : ''}${b}\r\n`);
+                }
+              }
+            } else {
+              // Default: show enabled builtins
+              for (const b of allBuiltins) {
+                if (!this.disabledBuiltins.has(b)) {
+                  writeStdout(`enable ${b}\r\n`);
+                }
+              }
+            }
+          } else {
+            // Enable or disable named builtins
+            for (const name of names) {
+              if (disableMode) {
+                this.disabledBuiltins.add(name);
+              } else {
+                this.disabledBuiltins.delete(name);
+              }
+            }
+          }
+          exitCode = 0;
+          this.lastExitCode = 0;
+          this.env['?'] = '0';
+          lastOutput = '';
+          continue;
+        }
+        if (!_builtinDisabled && effectiveCmdName === 'complete') {
+          // Programmable completion: parse and store specs
+          let spec: CompletionSpec = {};
+          let printMode = false;
+          let removeMode = false;
+          const completeCmds: string[] = [];
+
+          for (let ai = 0; ai < cmdArgs.length; ai++) {
+            const a = cmdArgs[ai];
+            if (a === '-W') {
+              const wordStr = cmdArgs[++ai] || '';
+              spec.words = wordStr.split(/\s+/).filter(Boolean);
+            } else if (a === '-F') {
+              spec.funcName = cmdArgs[++ai] || '';
+            } else if (a === '-A') {
+              spec.action = cmdArgs[++ai] || '';
+            } else if (a === '-P') {
+              spec.prefix = cmdArgs[++ai] || '';
+            } else if (a === '-S') {
+              spec.suffix = cmdArgs[++ai] || '';
+            } else if (a === '-p') {
+              printMode = true;
+            } else if (a === '-r') {
+              removeMode = true;
+            } else if (!a.startsWith('-')) {
+              completeCmds.push(a);
+            }
+          }
+
+          if (printMode) {
+            if (completeCmds.length > 0) {
+              for (const cmd of completeCmds) {
+                const s = this.completionSpecs.get(cmd);
+                if (s) writeStdout(this.formatCompleteSpec(cmd, s) + '\r\n');
+              }
+            } else {
+              for (const [cmd, s] of this.completionSpecs) {
+                writeStdout(this.formatCompleteSpec(cmd, s) + '\r\n');
+              }
+            }
+          } else if (removeMode) {
+            for (const cmd of completeCmds) {
+              this.completionSpecs.delete(cmd);
+            }
+          } else {
+            for (const cmd of completeCmds) {
+              this.completionSpecs.set(cmd, spec);
+            }
+          }
+          this.lastExitCode = 0;
+          this.env['?'] = '0';
+          lastOutput = '';
+          continue;
+        }
+        if (!_builtinDisabled && effectiveCmdName === 'compgen') {
+          let words: string[] = [];
+          let prefix = '';
+          const builtinNames = ['cd', 'echo', 'read', 'eval', 'set', 'export', 'source', 'shift',
+            'declare', 'local', 'typeset', 'true', 'false', 'break', 'continue', 'return',
+            'trap', 'getopts', 'printf', 'type', 'command', 'hash', 'mapfile', 'readarray',
+            'select', 'alias', 'unalias', 'pushd', 'popd', 'dirs', 'let', 'exec', 'builtin',
+            'ulimit', 'umask', 'complete', 'compgen', 'enable', 'disown', 'unset', 'readonly',
+            'time', 'caller', 'shopt', 'fc'];
+          for (let ai = 0; ai < cmdArgs.length; ai++) {
+            const a = cmdArgs[ai];
+            if (a === '-W') {
+              // Word list — next arg is the list (space-separated words)
+              const wordStr = cmdArgs[++ai] || '';
+              words.push(...wordStr.split(/\s+/).filter(Boolean));
+            } else if (a === '-b') {
+              words.push(...builtinNames);
+            } else if (a === '-c') {
+              // All commands: builtins + registered + functions
+              words.push(...builtinNames);
+              words.push(...this.commands.list().map((c: { name: string }) => c.name));
+              words.push(...Object.keys(this.functions));
+            } else if (a === '-a') {
+              words.push(...this.aliases.keys());
+            } else if (a === '-v') {
+              words.push(...Object.keys(this.env));
+              words.push(...this.arrays.keys());
+              words.push(...this.assocArrays.keys());
+            } else if (a === '-e' || a === '-f') {
+              // File completion — list files in cwd
+              try {
+                const entries = await this.fs.readdir(this.cwd);
+                words.push(...entries);
+              } catch { /* ignore */ }
+            } else if (a === '-d') {
+              // Directory completion
+              try {
+                const entries = await this.fs.readdir(this.cwd);
+                for (const e of entries) {
+                  try {
+                    const s = await this.fs.stat(this.fs.resolvePath(e, this.cwd));
+                    if (s.type === 'dir') words.push(e);
+                  } catch { /* skip */ }
+                }
+              } catch { /* ignore */ }
+            } else if (a === '-A') {
+              const action = cmdArgs[++ai] || '';
+              if (action === 'function') words.push(...Object.keys(this.functions));
+              else if (action === 'alias') words.push(...this.aliases.keys());
+              else if (action === 'variable') { words.push(...Object.keys(this.env)); words.push(...this.arrays.keys()); }
+              else if (action === 'builtin') words.push(...builtinNames);
+              else if (action === 'command') { words.push(...builtinNames); words.push(...this.commands.list().map((c: { name: string }) => c.name)); }
+            } else if (!a.startsWith('-')) {
+              prefix = a;
+            }
+          }
+          // Filter by prefix
+          if (prefix) {
+            words = words.filter(w => w.startsWith(prefix));
+          }
+          // De-duplicate
+          words = [...new Set(words)];
+          if (words.length > 0) {
+            writeStdout(words.join('\r\n') + '\r\n');
+          }
+          exitCode = words.length > 0 ? 0 : 1;
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+        if (!_builtinDisabled && effectiveCmdName === 'coproc') {
+          // coproc [NAME] command — run command as coprocess
+          // NAME is only recognized if it's an uppercase identifier AND there are further args
+          let coprocName = 'COPROC';
+          let coprocCmd: string;
+          if (cmdArgs.length >= 2 && /^[A-Z_][A-Z0-9_]*$/.test(cmdArgs[0])) {
+            coprocName = cmdArgs[0];
+            coprocCmd = cmdArgs.slice(1).join(' ');
+          } else {
+            coprocCmd = cmdArgs.join(' ');
+          }
+          // Execute command and capture output
+          let coprocOutput = '';
+          const coprocPid = this.nextJobId++;
+          const coprocPromise = this.execute(coprocCmd, (s: string) => { coprocOutput += s; }, stderrWriter)
+            .then((code) => {
+              // Store output in the coproc array
+              this.coproc = { name: coprocName, pid: coprocPid, output: coprocOutput };
+              this.arrays.set(coprocName, [coprocOutput.replace(/\r\n/g, '\n').trimEnd()]);
+              this.env[`${coprocName}_PID`] = String(coprocPid);
+              return code;
+            });
+          // Register as background job
+          const job: BackgroundJob = { id: coprocPid, command: `coproc ${coprocCmd}`, promise: coprocPromise, status: 'running', exitCode: 0 };
+          this.backgroundJobs.set(coprocPid, job);
+          coprocPromise.then((code) => { job.status = 'done'; job.exitCode = code; });
+          this.env[`${coprocName}_PID`] = String(coprocPid);
+          writeStdout(`[${coprocPid}] coproc started\r\n`);
+          exitCode = 0;
+          this.lastExitCode = 0;
+          this.env['?'] = '0';
+          lastOutput = '';
+          continue;
+        }
+        if (!_builtinDisabled && effectiveCmdName === 'disown') {
+          // disown: remove jobs from job table
+          if (cmdArgs.length === 0 || cmdArgs.includes('-a')) {
+            // Remove all jobs (or current job)
+            if (cmdArgs.includes('-a')) {
+              for (const [id, job] of this.backgroundJobs) {
+                if (job.status !== 'running') this.backgroundJobs.delete(id);
+              }
+            }
+            // With no args, remove most recent
+            else {
+              const ids = [...this.backgroundJobs.keys()];
+              if (ids.length > 0) this.backgroundJobs.delete(ids[ids.length - 1]);
+            }
+          } else if (cmdArgs.includes('-r')) {
+            // Remove only running jobs
+            for (const [id, job] of this.backgroundJobs) {
+              if (job.status === 'running') this.backgroundJobs.delete(id);
+            }
+          } else {
+            // Remove specific job(s)
+            for (const arg of cmdArgs) {
+              if (arg.startsWith('-')) continue;
+              const jobId = parseInt(arg.replace('%', ''), 10);
+              if (this.backgroundJobs.has(jobId)) {
+                this.backgroundJobs.delete(jobId);
+              } else {
+                stderrWriter(`disown: ${arg}: no such job\r\n`);
+                exitCode = 1;
+              }
+            }
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Handle stdin redirect (<)
+        let stdin = i > 0 ? lastOutput : '';
+        for (const redir of redirects) {
+          if (redir.type === '<') {
+            if (redir.target === '/dev/null') {
+              stdin = '';
+              continue;
+            }
+            // /dev/stdin reads from pipe input
+            if (redir.target === '/dev/stdin') {
+              stdin = i > 0 ? lastOutput : (heredocStdin || '');
+              continue;
+            }
+            const targetPath = this.fs.resolvePath(redir.target, this.cwd);
+            try {
+              stdin = await this.fs.readFile(targetPath, 'utf8') as string;
+            } catch (e: any) {
+              stderrWriter(`kuber: ${redir.target}: ${e.message}\r\n`);
+              exitCode = 1;
+              break;
+            }
+          }
+        }
+        if (exitCode !== 0 && i === 0) break;
+
+        // Inject heredoc content as stdin if present and this is the first pipeline segment
+        if (heredocStdin && i === 0 && !stdin) {
+          stdin = heredocStdin;
+        }
+
+        // Here-string (<<<) overrides stdin
+        if (hereString) {
+          stdin = hereString;
+        }
+
+        const ctx: CommandContext = {
+          args: cmdArgs,
+          fs: this.fs,
+          cwd: this.cwd,
+          env: this.env,
+          stdin,
+          stdout: '',
+          stderr: '',
+          shell: this,
+          terminal: terminalOverride || this.terminal,
+          stdoutIsTTY: i === pipeline.length - 1 && !redirects.some(r => r.type === '>' || r.type === '>>'),
+        };
+
+        // Check shell functions first
+        if (this.functions[effectiveCmdName]) {
+          // A function reads the segment's stdin: the first command of its body gets
+          // it, and `read`/loops inside consume it line by line. Without stdin of its
+          // own it keeps whatever an enclosing piped loop is reading.
+          const ownStdin = i > 0 || hereString !== undefined || !!heredocStdin || redirects.some(r => r.type === '<');
+          const savedPipeStdin = this.env['__PIPE_STDIN'];
+          if (ownStdin) {
+            this.env['__PIPE_STDIN'] = stdin;
+            this.injectedStdin = stdin;
+          }
+          try {
+            exitCode = await this.execFunction(effectiveCmdName, cmdArgs, writeStdout, stderrWriter);
+          } finally {
+            this.injectedStdin = null;
+            if (ownStdin) {
+              if (savedPipeStdin === undefined) delete this.env['__PIPE_STDIN'];
+              else this.env['__PIPE_STDIN'] = savedPipeStdin;
+            }
+          }
+          this.lastExitCode = exitCode;
+          this.env['?'] = String(exitCode);
+          lastOutput = '';
+          continue;
+        }
+
+        // Regular commands return their output in ctx and get the redirect handling
+        // below; anything captured so far (xtrace, warnings) goes along with it
+        if (capture) {
+          const c = capture as { out: string; err: string };
+          capture = null;
+          writeStdout = outerStdout;
+          stderrWriter = outerStderr;
+          ctx.stdout = c.out.replace(/\r\n/g, '\n');
+          ctx.stderr = c.err.replace(/\r\n/g, '\n');
+        }
+
+        const cmd = this.commands.get(effectiveCmdName);
+        if (cmd) {
+          try {
+            exitCode = await cmd.exec(ctx);
+          } catch (e: any) {
+            ctx.stderr += e.message + '\n';
+            exitCode = 1;
+          }
+        } else {
+          // Try to find executable in PATH
+          const executable = await this.findExecutableInPath(effectiveCmdName);
+          if (executable) {
+            try {
+              exitCode = await this.executeScript(executable, cmdArgs, ctx, writeStdout, stderrWriter);
+            } catch (e: any) {
+              ctx.stderr += e.message + '\n';
+              exitCode = 1;
+            }
+          } else {
+            // Check if a WASM package is available for this command
+            const wasmPkg = isAvailableAsPackage(effectiveCmdName);
+            if (wasmPkg) {
+              try {
+                stderrWriter(`kuber: '${effectiveCmdName}' not installed. Installing ${wasmPkg.name}...\r\n`);
+                const wasmModule = await getCompiledModule(wasmPkg.name, (msg) => {
+                  stderrWriter(`  ${msg}\r\n`);
+                });
+                const { WasiRT, WasiExit } = await loadWasiRuntime();
+                const config = {
+                  fs: this.fs,
+                  cwd: this.cwd,
+                  args: [wasmPkg.name, ...cmdArgs],
+                  env: { ...this.env },
+                  stdin: ctx.stdin || '',
+                  onStdout: (text: string) => { ctx.stdout += text; },
+                  onStderr: (text: string) => { ctx.stderr += text; },
+                  preopens: { '/': '/', '.': this.cwd },
+                };
+                const wasi = new WasiRT(config);
+                await wasi.preloadTree(this.cwd, 3, 100);
+                exitCode = await wasi.run(wasmModule);
+                // Write PATH stubs so future runs skip auto-install
+                await this.writeWasiPkgStubs(wasmPkg.name, wasmPkg.aliases);
+              } catch (e: any) {
+                const { WasiExit } = await loadWasiRuntime();
+                if (e instanceof WasiExit) {
+                  exitCode = e.code;
+                  // Still write stubs on non-zero exit — package is installed
+                  await this.writeWasiPkgStubs(wasmPkg.name, wasmPkg.aliases);
+                } else {
+                  stderrWriter(`kuber: failed to run ${wasmPkg.name}: ${e.message}\r\n`);
+                  exitCode = 1;
+                }
+              }
+            } else {
+              stderrWriter(`kuber: command not found: ${effectiveCmdName}\r\n`);
+              exitCode = 127;
+              this.lastExitCode = exitCode;
+              this.env['?'] = String(exitCode);
+              break;
+            }
+          }
+        }
+
+        const output = await this.applyOutputRedirects(ctx.stdout, ctx.stderr, redirects, i === pipeline.length - 1, writeStdout, stderrWriter);
+
+        lastOutput = output;
+        pipeExitCodes.push(exitCode);
+
+        // Update cwd from env
+        this.cwd = this.env['PWD'] || this.cwd;
+      }
+
+      await flushCapture();
+
+      for (const [key, value] of prefixEnvSaved) {
+        if (value === undefined) delete this.env[key];
+        else this.env[key] = value;
+      }
+
+      // pipefail: use last non-zero exit code from any pipe segment
+      if (this.options.has('pipefail') && pipeExitCodes.length > 1) {
+        const lastNonZero = [...pipeExitCodes].reverse().find(c => c !== 0);
+        if (lastNonZero !== undefined) exitCode = lastNonZero;
+      }
+
+      // Store PIPESTATUS array
+      this.arrays.set('PIPESTATUS', pipeExitCodes.map(String));
+
+      // Apply ! negation
+      if (negateExit) {
+        exitCode = exitCode === 0 ? 1 : 0;
+      }
+
+      this.lastExitCode = exitCode;
+      this.env['?'] = String(exitCode);
+
+      // Fire ERR trap on non-zero exit code
+      if (exitCode !== 0 && this.traps.has('ERR')) {
+        const errCmd = this.traps.get('ERR')!;
+        await this.execute(errCmd, writeStdout, stderrWriter);
+      }
+
+      // errexit: abort on non-zero exit from commands NOT in && / || chains
+      if (this.options.has('errexit') && exitCode !== 0 && !negateExit) {
+        // Don't abort if this command is part of a && or || chain
+        const compIdx = compounds.indexOf(compound);
+        const thisOp = compound.operator;
+        const nextOp = compIdx + 1 < compounds.length ? compounds[compIdx + 1].operator : '';
+        const inChain = thisOp === '&&' || thisOp === '||' || nextOp === '&&' || nextOp === '||';
+        if (!inChain) break;
+      }
+    }
+
+    this.executeDepth--;
+    if (isTopLevel) {
+      this.abortController = null;
+    }
+    return exitCode;
+  }
+
+  /**
+   * Apply a segment's output redirects (2>, 2>>, 2>&1, >, >>) to its stdout/stderr.
+   * Writes remaining stderr, and stdout too for the last pipeline segment; returns
+   * the stdout that flows to the next segment.
+   */
+  private async applyOutputRedirects(
+    stdout: string, stderr: string, redirects: Redirect[], isLast: boolean,
+    writeStdout: (s: string) => void, stderrWriter: (s: string) => void,
+  ): Promise<string> {
+    // Check if stderr should be redirected to stdout (2>&1)
+    const redirectStderrToStdout = redirects.some(r => r.type === '2>&1');
+
+    // Handle stderr output and redirects
+    let stderrOutput = stderr;
+    for (const redir of redirects) {
+      if (redir.type === '2>' || redir.type === '2>>') {
+        if (redir.target === '/dev/null') {
+          stderrOutput = '';
+          continue;
+        }
+        // 2>/dev/stderr → default behavior (let it through)
+        if (redir.target === '/dev/stderr') continue;
+        // 2>/dev/stdout → redirect stderr to stdout
+        if (redir.target === '/dev/stdout') {
+          stdout += stderrOutput;
+          stderrOutput = '';
+          continue;
+        }
+        const targetPath = this.fs.resolvePath(redir.target, this.cwd);
+        if (redir.type === '2>') {
+          await this.fs.writeFile(targetPath, stderrOutput);
+        } else {
+          await this.fs.appendFile(targetPath, stderrOutput);
+        }
+        stderrOutput = '';
+      }
+    }
+
+    // Handle stdout redirects
+    let output = stdout;
+
+    // If 2>&1, merge stderr into stdout BEFORE processing stdout redirects
+    if (redirectStderrToStdout && stderrOutput) {
+      output += stderrOutput;
+      stderrOutput = '';
+    }
+
+    // Now write any remaining stderr to the error stream
+    if (stderrOutput) {
+      stderrWriter(stderrOutput.replace(/\n/g, '\r\n'));
+    }
+    for (const redir of redirects) {
+      if (redir.type === '>' || redir.type === '>>') {
+        if (redir.target === '/dev/null') {
+          output = '';
+          continue;
+        }
+        // /dev/stdout → write to stdout (default behavior, just let it through)
+        if (redir.target === '/dev/stdout') continue;
+        // /dev/stderr → redirect stdout content to stderr
+        if (redir.target === '/dev/stderr') {
+          stderrWriter(output.replace(/\n/g, '\r\n'));
+          output = '';
+          continue;
+        }
+        const targetPath = this.fs.resolvePath(redir.target, this.cwd);
+        if (redir.type === '>') {
+          await this.fs.writeFile(targetPath, output);
+        } else {
+          await this.fs.appendFile(targetPath, output);
+        }
+        output = '';
+      }
+    }
+
+    if (isLast && output) {
+      writeStdout(output.replace(/\n/g, '\r\n'));
+    }
+    return output;
+  }
+
+  /**
+   * Expand brace expressions: {a,b,c} → a b c, {1..5} → 1 2 3 4 5
+   * Handles prefix/suffix: pre{a,b}suf → preasuf prebsuf
+   * Respects quoting: '{a,b}' is literal.
+   */
+  private expandBraces(input: string): string {
+    // Quick check: no braces at all
+    if (!input.includes('{')) return input;
+
+    // Check if any { is unquoted — if all braces are inside quotes, skip expansion
+    let hasUnquotedBrace = false;
+    let bSQ = false, bDQ = false;
+    for (let bi = 0; bi < input.length; bi++) {
+      const bc = input[bi];
+      if (bc === '\\' && !bSQ) { bi++; continue; }
+      if (bc === "'" && !bDQ) { bSQ = !bSQ; continue; }
+      if (bc === '"' && !bSQ) { bDQ = !bDQ; continue; }
+      if (bc === '{' && !bSQ && !bDQ) {
+        // Skip ${...} — parameter expansion, not brace expansion
+        if (bi > 0 && input[bi - 1] === '$') continue;
+        hasUnquotedBrace = true;
+        break;
+      }
+    }
+    if (!hasUnquotedBrace) return input;
+
+    // Tokenize respecting quotes, then expand each token
+    const tokens = this.tokenize(input);
+    const expanded: string[] = [];
+    for (const tok of tokens) {
+      expanded.push(...this.expandBraceToken(tok));
+    }
+    // Reconstruct: join with spaces, but preserve redirect tokens
+    return expanded.join(' ');
+  }
+
+  private expandBraceToken(token: string): string[] {
+    // Don't expand if token contains sentinel-quoted braces or no braces
+    if (token.includes('\x01') || !token.includes('{') || !token.includes('}')) return [token];
+
+    // Find the first unquoted { and its matching }, skipping ${...} parameter expansions
+    let braceStart = -1;
+    let braceEnd = -1;
+    let depth = 0;
+    let inSQ = false, inDQ = false;
+    for (let i = 0; i < token.length; i++) {
+      const ch = token[i];
+      if (ch === '\\') { i++; continue; }
+      if (ch === "'" && !inDQ) { inSQ = !inSQ; continue; }
+      if (ch === '"' && !inSQ) { inDQ = !inDQ; continue; }
+      if (inSQ || inDQ) continue;
+      // Skip ${...} — this is a parameter expansion, not brace expansion
+      if (ch === '$' && token[i + 1] === '{') {
+        let bd = 1;
+        i += 2;
+        while (i < token.length && bd > 0) {
+          if (token[i] === '{') bd++;
+          else if (token[i] === '}') bd--;
+          i++;
+        }
+        i--; // will be incremented by the loop
+        continue;
+      }
+      // Skip $((...)  — arithmetic
+      if (ch === '$' && token[i + 1] === '(' && token[i + 2] === '(') {
+        i += 2;
+        continue;
+      }
+      if (ch === '{') {
+        if (depth === 0) braceStart = i;
+        depth++;
+      } else if (ch === '}') {
+        depth--;
+        if (depth === 0) { braceEnd = i; break; }
+      }
+    }
+    if (braceStart < 0 || braceEnd < 0) return [token];
+
+    const prefix = token.slice(0, braceStart);
+    const body = token.slice(braceStart + 1, braceEnd);
+    const suffix = token.slice(braceEnd + 1);
+
+    // Check for range: {a..z}, {1..5}, {01..10}
+    const rangeMatch = body.match(/^(-?\d+)\.\.(-?\d+)(?:\.\.(-?\d+))?$/);
+    if (rangeMatch) {
+      const start = parseInt(rangeMatch[1]);
+      const end = parseInt(rangeMatch[2]);
+      const step = rangeMatch[3] ? parseInt(rangeMatch[3]) : (start <= end ? 1 : -1);
+      const padLen = Math.max(rangeMatch[1].length, rangeMatch[2].length);
+      const shouldPad = rangeMatch[1].startsWith('0') || rangeMatch[2].startsWith('0');
+      const items: string[] = [];
+      if (step > 0) {
+        for (let n = start; n <= end; n += step) {
+          items.push(shouldPad ? String(n).padStart(padLen, '0') : String(n));
+        }
+      } else if (step < 0) {
+        for (let n = start; n >= end; n += step) {
+          items.push(shouldPad ? String(Math.abs(n)).padStart(padLen, '0') : String(n));
+        }
+      }
+      const result: string[] = [];
+      for (const item of items) {
+        result.push(...this.expandBraceToken(prefix + item + suffix));
+      }
+      return result;
+    }
+
+    // Char range: {a..z}
+    const charRange = body.match(/^([a-zA-Z])\.\.([a-zA-Z])$/);
+    if (charRange) {
+      const startCode = charRange[1].charCodeAt(0);
+      const endCode = charRange[2].charCodeAt(0);
+      const step = startCode <= endCode ? 1 : -1;
+      const items: string[] = [];
+      for (let c = startCode; step > 0 ? c <= endCode : c >= endCode; c += step) {
+        items.push(String.fromCharCode(c));
+      }
+      const result: string[] = [];
+      for (const item of items) {
+        result.push(...this.expandBraceToken(prefix + item + suffix));
+      }
+      return result;
+    }
+
+    // Comma separated: {a,b,c}
+    // Split on commas at depth 0
+    const parts: string[] = [];
+    let current = '';
+    let partDepth = 0;
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i];
+      if (ch === '{') partDepth++;
+      else if (ch === '}') partDepth--;
+      else if (ch === ',' && partDepth === 0) {
+        parts.push(current);
+        current = '';
+        continue;
+      }
+      current += ch;
+    }
+    parts.push(current);
+
+    if (parts.length <= 1) return [token]; // No comma found, not a brace expansion
+
+    const result: string[] = [];
+    for (const part of parts) {
+      result.push(...this.expandBraceToken(prefix + part + suffix));
+    }
+    return result;
+  }
+
+  private expandVars(line: string): string {
+    // Walk through the string character by character, respecting quote context.
+    // In single quotes: no expansion at all (bash behavior).
+    // In double quotes: expand $VAR and ${VAR} but NOT ~ or $?.
+    // Unquoted: expand everything.
+    let result = '';
+    let inSingle = false;
+    let inDouble = false;
+    let i = 0;
+    while (i < line.length) {
+      const ch = line[i];
+
+      // Track quotes
+      if (ch === "'" && !inDouble) { inSingle = !inSingle; result += ch; i++; continue; }
+      if (ch === '"' && !inSingle) { inDouble = !inDouble; result += ch; i++; continue; }
+
+      // Inside single quotes: everything is literal
+      if (inSingle) { result += ch; i++; continue; }
+
+      // Handle backslash (skip next char)
+      if (ch === '\\' && i + 1 < line.length) { result += ch + line[i + 1]; i += 2; continue; }
+
+      // Expand $$ (process ID)
+      if (ch === '$' && line[i + 1] === '$') {
+        result += '1';
+        i += 2;
+        continue;
+      }
+
+      // Expand $? (last exit code)
+      if (ch === '$' && line[i + 1] === '?') {
+        result += String(this.lastExitCode);
+        i += 2;
+        continue;
+      }
+
+      // Expand $@ and $* (all positional parameters)
+      // Bash behavior: "$@" with no args expands to nothing (zero words)
+      if (ch === '$' && (line[i + 1] === '@' || line[i + 1] === '*')) {
+        const val = this.env['@'] ?? '';
+        if (val === '' && inDouble) {
+          // Remove the opening quote already appended
+          if (result.endsWith('"')) result = result.slice(0, -1);
+          i += 2;
+          // Consume the closing quote
+          if (i < line.length && line[i] === '"') { inDouble = false; i++; }
+        } else {
+          result += val;
+          i += 2;
+        }
+        continue;
+      }
+
+      // Expand $# (number of positional parameters)
+      if (ch === '$' && line[i + 1] === '#') {
+        result += this.env['#'] ?? '0';
+        i += 2;
+        continue;
+      }
+
+      // Expand $0-$9 (positional parameters)
+      if (ch === '$' && line[i + 1] >= '0' && line[i + 1] <= '9') {
+        result += protectExpansion(this.env[line[i + 1]] ?? '');
+        i += 2;
+        continue;
+      }
+
+      // Expand ${VAR} and parameter expansion operators
+      if (ch === '$' && line[i + 1] === '{') {
+        // Count brace depth to find matching }
+        let depth = 0;
+        let j = i + 1;
+        let braceInSQ = false, braceInDQ = false;
+        while (j < line.length) {
+          const bc = line[j];
+          if (bc === "'" && !braceInDQ) braceInSQ = !braceInSQ;
+          else if (bc === '"' && !braceInSQ) braceInDQ = !braceInDQ;
+          else if (!braceInSQ && !braceInDQ) {
+            if (bc === '{') depth++;
+            else if (bc === '}') { depth--; if (depth === 0) break; }
+          }
+          j++;
+        }
+        if (depth === 0 && j < line.length) {
+          const inner = line.slice(i + 2, j); // content between ${ and }
+          const expanded = this.expandParamExpression(inner);
+          if (expanded !== null) {
+            result += /^[A-Za-z_][A-Za-z0-9_]*$/.test(inner) ? protectExpansion(expanded) : expanded;
+            i = j + 1;
+            continue;
+          }
+        }
+      }
+
+      // Expand $VAR (including special dynamic variables)
+      if (ch === '$') {
+        const m = line.slice(i).match(/^\$([A-Za-z_][A-Za-z0-9_]*)/);
+        if (m) {
+          const varName = m[1];
+          // Dynamic special variables
+          if (varName === 'RANDOM') { result += String(Math.floor(Math.random() * 32768)); i += m[0].length; continue; }
+          if (varName === 'BASH_VERSION') { result += '5.0.0'; i += m[0].length; continue; }
+          if (varName === 'HOSTNAME') { result += 'kuber'; i += m[0].length; continue; }
+          if (varName === 'PPID') { result += '0'; i += m[0].length; continue; }
+          if (varName === 'LINENO') { result += (this.env['LINENO'] || '1'); i += m[0].length; continue; }
+          if (varName === 'SECONDS') { result += String(Math.floor(performance.now() / 1000)); i += m[0].length; continue; }
+          if (varName === 'EPOCHSECONDS') { result += String(Math.floor(Date.now() / 1000)); i += m[0].length; continue; }
+          if (varName === 'EPOCHREALTIME') { const now = Date.now(); result += `${Math.floor(now / 1000)}.${String(now % 1000).padStart(3, '0')}`; i += m[0].length; continue; }
+          // Resolve namerefs: if varName is a nameref, follow it
+          const resolved = this.namerefs.has(varName) ? this.namerefs.get(varName)! : varName;
+          result += protectExpansion(this.env[resolved] ?? '');
+          i += m[0].length;
+          continue;
+        }
+      }
+
+      // Tilde expansion (only unquoted, not inside operators like =~)
+      if (ch === '~' && !inDouble) {
+        const before = i === 0 ? '' : line[i - 1];
+        const after = line[i + 1] || '';
+        // Only expand after = in assignment context (VAR=~), not in operators like =~
+        const isAssignContext = before === '=' ? (i >= 2 && /[A-Za-z0-9_]/.test(line[i - 2])) : true;
+        if ((i === 0 || /[\s=]/.test(before)) && isAssignContext) {
+          // ~+ expands to $PWD, ~- expands to $OLDPWD
+          if (after === '+' && (/[\/\s;|&>]/.test(line[i + 2] || '') || i + 2 >= line.length)) {
+            result += this.env['PWD'] || this.cwd;
+            i += 2;
+            continue;
+          }
+          if (after === '-' && (/[\/\s;|&>]/.test(line[i + 2] || '') || i + 2 >= line.length)) {
+            result += this.env['OLDPWD'] || this.cwd;
+            i += 2;
+            continue;
+          }
+          if (/[\/\s;|&>]/.test(after) || i + 1 >= line.length) {
+            const home = this.env['HOME'] || '/home/user';
+            result += home;
+            i++;
+            continue;
+          }
+        }
+      }
+
+      result += ch;
+      i++;
+    }
+    return result;
+  }
+
+  /**
+   * Expand advanced ${...} parameter expressions.
+   * Supports: ${#VAR}, ${VAR#pat}, ${VAR##pat}, ${VAR%pat}, ${VAR%%pat},
+   * ${VAR/pat/rep}, ${VAR//pat/rep}, ${VAR:offset}, ${VAR:offset:length},
+   * ${VAR^^}, ${VAR,,}, ${VAR:-default}, ${VAR:=default}, ${VAR:+alt}, ${VAR:?err}
+   */
+  private expandParamExpression(inner: string): string | null {
+    // ${!arr[@]} or ${!arr[*]} — array indices/keys
+    const arrKeysMatch = inner.match(/^!([A-Za-z_][A-Za-z0-9_]*)\[[@*]\]$/);
+    if (arrKeysMatch) {
+      const name = arrKeysMatch[1];
+      const assoc = this.assocArrays.get(name);
+      if (assoc) return Array.from(assoc.keys()).join(' ');
+      const arr = this.arrays.get(name);
+      return arr ? arr.map((_, i) => String(i)).join(' ') : '';
+    }
+
+    // ${#arr[@]} or ${#arr[*]} — array length
+    const arrLenMatch = inner.match(/^#([A-Za-z_][A-Za-z0-9_]*)\[[@*]\]$/);
+    if (arrLenMatch) {
+      const name = arrLenMatch[1];
+      const assoc = this.assocArrays.get(name);
+      if (assoc) return String(assoc.size);
+      const arr = this.arrays.get(name);
+      return String(arr ? arr.length : 0);
+    }
+    // ${#arr[N]} — length of array element
+    const arrElemLenMatch = inner.match(/^#([A-Za-z_][A-Za-z0-9_]*)\[(.+)\]$/);
+    if (arrElemLenMatch) {
+      const name = arrElemLenMatch[1];
+      const key = arrElemLenMatch[2];
+      const assoc = this.assocArrays.get(name);
+      if (assoc) return String((assoc.get(key) ?? '').length);
+      const arr = this.arrays.get(name);
+      if (arr) {
+        const idx = parseInt(key, 10);
+        return String((arr[idx] ?? '').length);
+      }
+      return '0';
+    }
+
+    // ${arr[@]:start:len} or ${arr[@]:start} — array slicing
+    const arrSliceMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)\[[@*]\]:\s*(-?\d+)(?::(-?\d+))?$/);
+    if (arrSliceMatch) {
+      const name = arrSliceMatch[1];
+      const assoc = this.assocArrays.get(name);
+      const values = assoc ? Array.from(assoc.values()) : (this.arrays.get(name) ?? []);
+      let offset = parseInt(arrSliceMatch[2]);
+      if (offset < 0) offset = Math.max(0, values.length + offset);
+      if (arrSliceMatch[3] !== undefined) {
+        const len = parseInt(arrSliceMatch[3]);
+        return values.slice(offset, offset + len).join(' ');
+      }
+      return values.slice(offset).join(' ');
+    }
+
+    // ${arr[@]/pattern/replacement} — pattern replacement on all elements
+    const arrPatMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)\[[@*]\](\/\/?)(#?%?)(.*?)\/(.*)$/);
+    if (arrPatMatch) {
+      const name = arrPatMatch[1];
+      const doubleSlash = arrPatMatch[2] === '//';
+      const anchor = arrPatMatch[3]; // # for prefix, % for suffix
+      const pattern = arrPatMatch[4];
+      const replacement = arrPatMatch[5];
+      const assoc = this.assocArrays.get(name);
+      const values = assoc ? Array.from(assoc.values()) : (this.arrays.get(name) ?? []);
+      const mapped = values.map(v => {
+        if (anchor === '#') {
+          // Prefix replacement
+          const re = new RegExp('^' + this.globToRegex(pattern));
+          return v.replace(re, replacement);
+        } else if (anchor === '%') {
+          // Suffix replacement
+          const re = new RegExp(this.globToRegex(pattern) + '$');
+          return v.replace(re, replacement);
+        } else if (doubleSlash) {
+          // Replace all
+          const re = new RegExp(this.globToRegex(pattern), 'g');
+          return v.replace(re, replacement);
+        } else {
+          // Replace first
+          const re = new RegExp(this.globToRegex(pattern));
+          return v.replace(re, replacement);
+        }
+      });
+      return mapped.join(' ');
+    }
+
+    // ${arr[@]@Q} — quote all array elements
+    const arrAtOpMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)\[[@*]\]@([QEUuLA])$/);
+    if (arrAtOpMatch) {
+      const name = arrAtOpMatch[1];
+      const op = arrAtOpMatch[2];
+      const assoc = this.assocArrays.get(name);
+      const values = assoc ? Array.from(assoc.values()) : (this.arrays.get(name) ?? []);
+      const mapped = values.map(v => {
+        switch (op) {
+          case 'Q': return `'${v.replace(/'/g, "'\\''")}'`;
+          case 'E': return v.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+          case 'U': return v.toUpperCase();
+          case 'u': return v.length > 0 ? v[0].toUpperCase() + v.slice(1) : '';
+          case 'L': return v.toLowerCase();
+          case 'A': return v;
+          default: return v;
+        }
+      });
+      return mapped.join(' ');
+    }
+
+    // ${arr[@]} or ${arr[*]} — all array elements (space-separated)
+    const arrAllMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)\[[@*]\]$/);
+    if (arrAllMatch) {
+      const name = arrAllMatch[1];
+      const assoc = this.assocArrays.get(name);
+      if (assoc) return Array.from(assoc.values()).join(' ');
+      const arr = this.arrays.get(name);
+      return arr ? arr.join(' ') : '';
+    }
+
+    // ${arr[key]} — indexed or associative array access
+    const arrIdxMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)\[(.+)\]$/);
+    if (arrIdxMatch) {
+      const name = arrIdxMatch[1];
+      const key = arrIdxMatch[2];
+      // Associative array?
+      const assoc = this.assocArrays.get(name);
+      if (assoc) return assoc.get(key) ?? '';
+      // Indexed array (support negative indices: arr[-1] = last element)
+      const arr = this.arrays.get(name);
+      let idx = parseInt(key, 10);
+      if (arr && !isNaN(idx)) {
+        if (idx < 0) idx = arr.length + idx;
+        if (idx >= 0 && idx < arr.length) return arr[idx];
+      }
+      return '';
+    }
+
+    // ${#VAR} — string length
+    const lenMatch = inner.match(/^#([A-Za-z_][A-Za-z0-9_]*)$/);
+    if (lenMatch) {
+      return String((this.env[lenMatch[1]] ?? '').length);
+    }
+
+    // ${!prefix*} or ${!prefix@} — list variable names matching prefix
+    const prefixMatch = inner.match(/^!([A-Za-z_][A-Za-z0-9_]*)[*@]$/);
+    if (prefixMatch) {
+      const prefix = prefixMatch[1];
+      const matching = Object.keys(this.env).filter(k => k.startsWith(prefix)).sort();
+      return matching.join(' ');
+    }
+
+    // ${!VAR} — indirect expansion (value of variable named by VAR's value)
+    const indirectMatch = inner.match(/^!([A-Za-z_][A-Za-z0-9_]*)$/);
+    if (indirectMatch) {
+      const ref = this.env[indirectMatch[1]] ?? '';
+      return this.env[ref] ?? '';
+    }
+
+    // ${VAR^^pattern} — uppercase all (matching pattern, default: ?)
+    const ucMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)\^\^(.*)$/);
+    if (ucMatch) {
+      const val = this.env[ucMatch[1]] ?? '';
+      const pat = ucMatch[2] || '?';
+      const re = new RegExp('^' + this.globToRegex(pat) + '$');
+      return val.split('').map(c => re.test(c) ? c.toUpperCase() : c).join('');
+    }
+
+    // ${VAR^pattern} — capitalize first matching character (default: ?)
+    const ucFirstMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)\^(.*)$/);
+    if (ucFirstMatch) {
+      const val = this.env[ucFirstMatch[1]] ?? '';
+      if (val.length === 0) return '';
+      const pat = ucFirstMatch[2] || '?';
+      const re = new RegExp('^' + this.globToRegex(pat) + '$');
+      return (re.test(val[0]) ? val[0].toUpperCase() : val[0]) + val.slice(1);
+    }
+
+    // ${VAR,,pattern} — lowercase all (matching pattern, default: ?)
+    const lcMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*),,(.*)$/);
+    if (lcMatch) {
+      const val = this.env[lcMatch[1]] ?? '';
+      const pat = lcMatch[2] || '?';
+      const re = new RegExp('^' + this.globToRegex(pat) + '$');
+      return val.split('').map(c => re.test(c) ? c.toLowerCase() : c).join('');
+    }
+
+    // ${VAR,pattern} — lowercase first matching character (default: ?)
+    const lcFirstMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*),(.*)$/);
+    if (lcFirstMatch) {
+      const val = this.env[lcFirstMatch[1]] ?? '';
+      if (val.length === 0) return '';
+      const pat = lcFirstMatch[2] || '?';
+      const re = new RegExp('^' + this.globToRegex(pat) + '$');
+      return (re.test(val[0]) ? val[0].toLowerCase() : val[0]) + val.slice(1);
+    }
+
+    // ${VAR:offset} and ${VAR:offset:length} — substring
+    const subMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*):(-?\d+)(?::(-?\d+))?$/);
+    if (subMatch) {
+      const val = this.env[subMatch[1]] ?? '';
+      let offset = parseInt(subMatch[2]);
+      if (offset < 0) offset = Math.max(0, val.length + offset);
+      if (subMatch[3] !== undefined) {
+        const len = parseInt(subMatch[3]);
+        return len < 0 ? val.slice(offset, Math.max(0, val.length + len)) : val.slice(offset, offset + len);
+      }
+      return val.slice(offset);
+    }
+
+    // ${VAR//pattern/replacement} — replace all
+    const repAllMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)\/\/((?:[^/]|\\\/)*)\/([\s\S]*)$/);
+    if (repAllMatch) {
+      const val = this.env[repAllMatch[1]] ?? '';
+      const pat = repAllMatch[2].replace(/\\\//g, '/');
+      const rep = this.expandVars(repAllMatch[3]);
+      const re = new RegExp(this.globToRegex(pat), 'g');
+      return val.replace(re, rep);
+    }
+
+    // ${VAR/pattern/replacement} — replace first
+    const repMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)\/((?:[^/]|\\\/)*)\/([\s\S]*)$/);
+    if (repMatch) {
+      const val = this.env[repMatch[1]] ?? '';
+      const pat = repMatch[2].replace(/\\\//g, '/');
+      const rep = this.expandVars(repMatch[3]);
+      const re = new RegExp(this.globToRegex(pat));
+      return val.replace(re, rep);
+    }
+
+    // ${VAR##pattern} — remove longest prefix
+    const rmPrefLong = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)##(.+)$/);
+    if (rmPrefLong) {
+      const val = this.env[rmPrefLong[1]] ?? '';
+      const reStr = this.globToRegex(rmPrefLong[2]);
+      // Greedy: find longest prefix matching the pattern
+      for (let len = val.length; len >= 0; len--) {
+        const prefix = val.slice(0, len);
+        if (new RegExp('^' + reStr + '$').test(prefix)) return val.slice(len);
+      }
+      return val;
+    }
+
+    // ${VAR#pattern} — remove shortest prefix
+    const rmPrefShort = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)#(.+)$/);
+    if (rmPrefShort) {
+      const val = this.env[rmPrefShort[1]] ?? '';
+      const reStr = this.globToRegex(rmPrefShort[2]);
+      for (let len = 0; len <= val.length; len++) {
+        const prefix = val.slice(0, len);
+        if (new RegExp('^' + reStr + '$').test(prefix)) return val.slice(len);
+      }
+      return val;
+    }
+
+    // ${VAR%%pattern} — remove longest suffix
+    const rmSufLong = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)%%(.+)$/);
+    if (rmSufLong) {
+      const val = this.env[rmSufLong[1]] ?? '';
+      const reStr = this.globToRegex(rmSufLong[2]);
+      for (let start = 0; start <= val.length; start++) {
+        const suffix = val.slice(start);
+        if (new RegExp('^' + reStr + '$').test(suffix)) return val.slice(0, start);
+      }
+      return val;
+    }
+
+    // ${VAR%pattern} — remove shortest suffix
+    const rmSufShort = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)%(.+)$/);
+    if (rmSufShort) {
+      const val = this.env[rmSufShort[1]] ?? '';
+      const reStr = this.globToRegex(rmSufShort[2]);
+      for (let start = val.length; start >= 0; start--) {
+        const suffix = val.slice(start);
+        if (new RegExp('^' + reStr + '$').test(suffix)) return val.slice(0, start);
+      }
+      return val;
+    }
+
+    // ${VAR:-default}, ${VAR:=default}, ${VAR:+alt}, ${VAR:?err}
+    const opMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)(:?)([-=+?])(.*)$/s);
+    if (opMatch) {
+      const [, varName, colon, op, operand] = opMatch;
+      const val = this.env[varName];
+      const isUnset = val === undefined;
+      const isEmpty = val === '';
+      const check = colon ? (isUnset || isEmpty) : isUnset;
+      const expandedOperand = this.expandVars(operand);
+      switch (op) {
+        case '-': return check ? expandedOperand : (val ?? '');
+        case '=':
+          if (check) { this.env[varName] = expandedOperand; return expandedOperand; }
+          return val ?? '';
+        case '+': return check ? '' : expandedOperand;
+        case '?':
+          if (check) throw new Error(`${varName}: ${expandedOperand || 'parameter not set'}`);
+          return val ?? '';
+      }
+    }
+
+    // ${VAR@op} — variable transformations
+    const atMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)@([QEUuLaAK])$/);
+    if (atMatch) {
+      const val = this.env[atMatch[1]] ?? '';
+      switch (atMatch[2]) {
+        case 'Q': return `'${val.replace(/'/g, "'\\''")}'`; // quote for reuse
+        case 'E': return val.replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\r/g, '\r').replace(/\\\\/g, '\\'); // interpret escapes
+        case 'U': return val.toUpperCase();
+        case 'u': return val.length > 0 ? val[0].toUpperCase() + val.slice(1) : '';
+        case 'L': return val.toLowerCase();
+        case 'a': {
+          // Return actual variable attributes
+          const vname = atMatch[1];
+          let attrs = '';
+          if (this.readonlyVars.has(vname)) attrs += 'r';
+          if (this.namerefs.has(vname)) attrs += 'n';
+          if (this.arrays.has(vname)) attrs += 'a';
+          if (this.assocArrays.has(vname)) attrs += 'A';
+          return attrs;
+        }
+        case 'A': return `declare -- ${atMatch[1]}="${val}"`; // assignment form
+        case 'K': return val; // display as key-value (stub)
+        default: return val;
+      }
+    }
+
+    // Simple ${VAR}
+    const simpleMatch = inner.match(/^([A-Za-z_][A-Za-z0-9_]*)$/);
+    if (simpleMatch) {
+      return this.env[simpleMatch[1]] ?? '';
+    }
+
+    return null; // not recognized
+  }
+
+  /** Convert a shell glob pattern to a regex string (supports extglob when enabled) */
+  private globToRegex(pattern: string): string {
+    const extglob = this.shoptopts.has('extglob');
+    let result = '';
+    for (let i = 0; i < pattern.length; i++) {
+      const ch = pattern[i];
+      // Extended glob: ?(pat|pat), *(pat|pat), +(pat|pat), @(pat|pat), !(pat|pat)
+      if (extglob && '?*+@!'.includes(ch) && pattern[i + 1] === '(') {
+        const close = this.findMatchingParen(pattern, i + 1);
+        if (close >= 0) {
+          const inner = pattern.slice(i + 2, close);
+          // Recursively convert each alternative
+          const alts = this.splitExtglobAlts(inner).map(a => this.globToRegex(a)).join('|');
+          switch (ch) {
+            case '?': result += `(?:${alts})?`; break;  // zero or one
+            case '*': result += `(?:${alts})*`; break;   // zero or more
+            case '+': result += `(?:${alts})+`; break;   // one or more
+            case '@': result += `(?:${alts})`; break;    // exactly one
+            case '!': result += `(?!(?:${alts})$).*`; break; // none of
+          }
+          i = close;
+          continue;
+        }
+      }
+      if (ch === '*') { result += '.*'; continue; }
+      if (ch === '?') { result += '.'; continue; }
+      if (ch === '[') {
+        // Character class: pass through until ]
+        let j = i + 1;
+        if (j < pattern.length && pattern[j] === '!') { result += '[^'; j++; }
+        else if (j < pattern.length && pattern[j] === '^') { result += '[^'; j++; }
+        else { result += '['; }
+        while (j < pattern.length && pattern[j] !== ']') { result += pattern[j]; j++; }
+        result += ']';
+        i = j;
+        continue;
+      }
+      // Escape regex special characters
+      if ('.+^${}()|\\'.includes(ch)) { result += '\\' + ch; continue; }
+      result += ch;
+    }
+    return result;
+  }
+
+  /** Find matching closing paren for extglob, handling nesting */
+  private findMatchingParen(s: string, openPos: number): number {
+    let depth = 1;
+    for (let i = openPos + 1; i < s.length; i++) {
+      if (s[i] === '(') depth++;
+      else if (s[i] === ')') { depth--; if (depth === 0) return i; }
+    }
+    return -1;
+  }
+
+  /** Split extglob alternatives on top-level | (not inside nested parens) */
+  private splitExtglobAlts(s: string): string[] {
+    const alts: string[] = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === '(') depth++;
+      else if (s[i] === ')') depth--;
+      else if (s[i] === '|' && depth === 0) {
+        alts.push(s.slice(start, i));
+        start = i + 1;
+      }
+    }
+    alts.push(s.slice(start));
+    return alts;
+  }
+
+  /** Split multi-line input into statements, keeping heredoc blocks and quoted strings intact. */
+  private splitStatements(input: string): string[] {
+    const lines = input.split(/\r?\n/);
+    if (lines.length <= 1) return [input];
+
+    const statements: string[] = [];
+    let i = 0;
+    let accumulator = '';
+    let quoteChar: string | null = null; // track open quote across lines
+
+    while (i < lines.length) {
+      const line = lines[i];
+
+      // If we're inside an open quote from a previous line, accumulate
+      if (quoteChar) {
+        accumulator += '\n' + line;
+        // Check if this line closes the quote
+        if (this.lineClosesQuote(line, quoteChar)) {
+          quoteChar = null;
+          // Check if MORE quotes open after the close on this line
+          const afterClose = this.unclosedQuote(accumulator);
+          if (afterClose) quoteChar = afterClose;
+        }
+        if (!quoteChar) {
+          statements.push(accumulator);
+          accumulator = '';
+        }
+        i++;
+        continue;
+      }
+
+      // Check if this line starts a heredoc
+      const heredocMatch = line.match(/<<-?\s*(?:'([^']+)'|"([^"]+)"|(\S+))/);
+      if (heredocMatch) {
+        const delimiter = heredocMatch[1] || heredocMatch[2] || heredocMatch[3];
+        let block = line;
+        i++;
+        while (i < lines.length) {
+          block += '\n' + lines[i];
+          if (lines[i].trim() === delimiter) break;
+          i++;
+        }
+        statements.push(block);
+        i++;
+        continue;
+      }
+
+      // Check if this line has an unclosed quote
+      const openQuote = this.unclosedQuote(line);
+      if (openQuote) {
+        accumulator = line;
+        quoteChar = openQuote;
+        i++;
+        continue;
+      }
+
+      statements.push(line);
+      i++;
+    }
+
+    // Flush any remaining accumulated content
+    if (accumulator) statements.push(accumulator);
+
+    return statements;
+  }
+
+  /** Check if a line has an unclosed quote. Returns the quote char or null. */
+  private unclosedQuote(line: string): string | null {
+    let inSingle = false;
+    let inDouble = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '\\' && inDouble) { i++; continue; }
+      if (ch === "'" && !inDouble) inSingle = !inSingle;
+      else if (ch === '"' && !inSingle) inDouble = !inDouble;
+    }
+    if (inSingle) return "'";
+    if (inDouble) return '"';
+    return null;
+  }
+
+  /** Check if a line closes a specific quote character. */
+  private lineClosesQuote(line: string, quote: string): boolean {
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '\\' && quote === '"') { i++; continue; }
+      if (ch === quote) return true;
+    }
+    return false;
+  }
+
+  private parseHeredoc(input: string): { command: string; body: string } | null {
+    // Match <<DELIM, <<'DELIM', <<"DELIM", or <<-DELIM patterns
+    const lines = input.split(/\r?\n/);
+    if (lines.length < 2) return null;
+
+    // Find <<DELIM on the first line (could be anywhere in the command)
+    const heredocMatch = lines[0].match(/<<-?\s*(?:'([^']+)'|"([^"]+)"|(\S+))/);
+    if (!heredocMatch) return null;
+
+    const delimiter = heredocMatch[1] || heredocMatch[2] || heredocMatch[3];
+    const quoted = !!(heredocMatch[1] || heredocMatch[2]);
+    const stripTabs = lines[0].match(/<<-/) !== null;
+
+    // Remove the <<DELIM token from the command line
+    const command = lines[0].replace(/<<-?\s*(?:'[^']+'|"[^"]+"|(\S+))/, '').trim();
+
+    // Collect body lines until we find the delimiter on its own line
+    const bodyLines: string[] = [];
+    let found = false;
+    let delimiterIndex = -1;
+    for (let i = 1; i < lines.length; i++) {
+      const line = stripTabs ? lines[i].replace(/^\t+/, '') : lines[i];
+      if (line.trim() === delimiter) {
+        found = true;
+        delimiterIndex = i;
+        break;
+      }
+      bodyLines.push(line);
+    }
+
+    if (!found) return null;
+
+    // Capture any commands after the closing delimiter line
+    let finalCommand = command;
+    const remaining = lines.slice(delimiterIndex + 1).map(l => l.trim()).filter(Boolean);
+    if (remaining.length > 0) {
+      finalCommand = finalCommand + ' && ' + remaining.join(' && ');
+    }
+
+    let body = bodyLines.join('\n');
+    // If delimiter was not quoted, expand variables
+    if (!quoted) {
+      body = restoreExpansion(this.expandVars(body));
+    }
+    // Add trailing newline (standard heredoc behavior)
+    body += '\n';
+
+    return { command: finalCommand, body };
+  }
+
+  private parseCompound(line: string): { operator: '' | '&&' | '||' | ';'; command: string }[] {
+    const result: { operator: '' | '&&' | '||' | ';'; command: string }[] = [];
+    let current = '';
+    let inSingle = false;
+    let inDouble = false;
+    let currentOp: '' | '&&' | '||' | ';' = '';
+    let depth = 0; // track control structure nesting (do/done, then/fi, {/})
+    let braceDepth = 0; // track only { } brace groups (not ${VAR})
+    let parenDepth = 0; // track subshell ( ... ) nesting separately
+    let i = 0;
+
+    while (i < line.length) {
+      const ch = line[i];
+
+      if (ch === '\\' && !inSingle && i + 1 < line.length) {
+        current += ch + line[i + 1];
+        i += 2;
+        continue;
+      }
+
+      if (ch === "'" && !inDouble) { inSingle = !inSingle; current += ch; i++; continue; }
+      if (ch === '"' && !inSingle) { inDouble = !inDouble; current += ch; i++; continue; }
+
+      if (!inSingle && !inDouble) {
+        // Track subshell parenthesized groups: ( ... )
+        // Only count '(' at operator positions (after whitespace/;/start), not after $ or word chars
+        const prevCh = i > 0 ? line[i - 1] : ' ';
+        if (ch === '(' && !/\w/.test(prevCh) && prevCh !== '$') {
+          parenDepth++;
+          current += ch; i++; continue;
+        }
+        if (ch === ')' && parenDepth > 0) {
+          parenDepth--;
+          current += ch; i++; continue;
+        }
+
+        // Track {/} brace groups and function bodies
+        if (ch === '{') {
+          // Only count as depth if preceded by whitespace/; (not in ${VAR})
+          const prevBrace = i > 0 ? line[i - 1] : ' ';
+          if (/[\s;)]/.test(prevBrace) || i === 0) { depth++; braceDepth++; }
+          current += ch; i++; continue;
+        }
+        if (ch === '}') {
+          // Only decrement if we have a matching brace-group { (not ${VAR})
+          if (braceDepth > 0) { depth--; braceDepth--; }
+          current += ch; i++; continue;
+        }
+
+        // Track control structure keywords to avoid splitting inside them
+        // Only match at word boundary: beginning of string or after whitespace/;
+        if (/[\s;]/.test(prevCh) || i === 0) {
+          const rest = line.slice(i);
+          const wordMatch = rest.match(/^(for|while|until|select|if|case|do|then|done|fi|esac)\b/);
+          if (wordMatch) {
+            const word = wordMatch[1];
+            if (word === 'for' || word === 'while' || word === 'until' || word === 'select' || word === 'if' || word === 'case') depth++;
+            else if (word === 'done' || word === 'fi' || word === 'esac') depth--;
+          }
+        }
+
+        if (depth <= 0 && parenDepth <= 0) {
+          if (ch === '&' && line[i + 1] === '&') {
+            if (current.trim()) result.push({ operator: currentOp, command: current.trim() });
+            currentOp = '&&';
+            current = '';
+            i += 2;
+            continue;
+          }
+          if (ch === '|' && line[i + 1] === '|') {
+            if (current.trim()) result.push({ operator: currentOp, command: current.trim() });
+            currentOp = '||';
+            current = '';
+            i += 2;
+            continue;
+          }
+          if (ch === ';') {
+            if (current.trim()) result.push({ operator: currentOp, command: current.trim() });
+            currentOp = ';';
+            current = '';
+            i++;
+            continue;
+          }
+        }
+      }
+
+      current += ch;
+      i++;
+    }
+
+    if (current.trim()) result.push({ operator: currentOp, command: current.trim() });
+    return result;
+  }
+
+  private parsePipeline(line: string): string[] {
+    const segments: string[] = [];
+    let current = '';
+    let inSingle = false;
+    let inDouble = false;
+    let extglobDepth = 0;
+
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === "'" && !inDouble) { inSingle = !inSingle; current += ch; continue; }
+      if (ch === '"' && !inSingle) { inDouble = !inDouble; current += ch; continue; }
+      // Track extglob paren depth: ?(, *(, +(, @(, !(
+      if (!inSingle && !inDouble && this.shoptopts.has('extglob') && '?*+@!'.includes(ch) && line[i + 1] === '(') {
+        extglobDepth++;
+        current += ch + '(';
+        i++; // skip the '(' — handled as unit with prefix
+        continue;
+      }
+      if (!inSingle && !inDouble && extglobDepth > 0 && ch === '(') {
+        extglobDepth++;
+        current += ch;
+        continue;
+      }
+      if (!inSingle && !inDouble && extglobDepth > 0 && ch === ')') {
+        extglobDepth--;
+        current += ch;
+        continue;
+      }
+      // Single | but not || and not >| (clobber redirect) and not inside extglob
+      if (ch === '|' && line[i + 1] !== '|' && line[i - 1] !== '>' && !inSingle && !inDouble && extglobDepth === 0) {
+        segments.push(current);
+        current = '';
+        continue;
+      }
+      current += ch;
+    }
+    segments.push(current);
+    return segments;
+  }
+
+  private parseSegment(segment: string): { args: string[], redirects: Redirect[], hereString?: string } {
+    const tokens = this.tokenize(segment);
+    const args: string[] = [];
+    const redirects: Redirect[] = [];
+    let hereString: string | undefined;
+
+    for (let i = 0; i < tokens.length; i++) {
+      if (tokens[i] === '2>&1') {
+        redirects.push({ type: '2>&1', target: '' });
+      } else if (tokens[i] === '<<<' && i + 1 < tokens.length) {
+        // Here-string: <<< "string" — set as stdin
+        hereString = tokens[i + 1].replace(/\x01/g, '') + '\n';
+        i++;
+      } else if ((tokens[i] === '>' || tokens[i] === '>>' || tokens[i] === '<' || tokens[i] === '2>' || tokens[i] === '2>>') && i + 1 < tokens.length) {
+        // >&2 / >&1 duplicate onto stderr/stdout rather than naming a file
+        const rawTarget = tokens[i + 1].replace(/\x01/g, '');
+        let target = rawTarget === '&2' ? '/dev/stderr' : rawTarget === '&1' ? '/dev/stdout' : rawTarget;
+        if (rawTarget === '&2') {
+          // Redirects apply left to right: `2>x >&2` sends stdout to x too
+          const stderrRedir = [...redirects].reverse().find(r => r.type === '2>' || r.type === '2>>');
+          if (stderrRedir) target = stderrRedir.target;
+        }
+        redirects.push({ type: tokens[i] as Redirect['type'], target });
+        i++;
+      } else if (/^\d+<$/.test(tokens[i]) && i + 1 < tokens.length) {
+        // FD redirect: N< file
+        const fd = parseInt(tokens[i], 10);
+        redirects.push({ type: '<', target: tokens[i + 1].replace(/\x01/g, ''), fd });
+        i++;
+      } else if (/^\d+>&-$/.test(tokens[i])) {
+        // Close FD: N>&-
+        const fd = parseInt(tokens[i], 10);
+        redirects.push({ type: '>&-', target: '', fd });
+      } else {
+        args.push(tokens[i]);
+      }
+    }
+
+    return {
+      args: args.map(restoreExpansion),
+      redirects: redirects.map((r) => ({ ...r, target: restoreExpansion(r.target) })),
+      hereString: hereString === undefined ? undefined : restoreExpansion(hereString),
+    };
+  }
+
+  private tokenize(input: string): string[] {
+    const tokens: string[] = [];
+    let current = '';
+    let inSingle = false;
+    let inDouble = false;
+    let i = 0;
+
+    while (i < input.length) {
+      const ch = input[i];
+
+      // Skip ${...} parameter expansions verbatim (don't sentinel-mark glob chars inside)
+      if (!inSingle && ch === '$' && input[i + 1] === '{') {
+        current += '${';
+        let depth = 1;
+        let j = i + 2;
+        while (j < input.length && depth > 0) {
+          if (input[j] === '{') depth++;
+          else if (input[j] === '}') depth--;
+          if (depth > 0) current += input[j];
+          j++;
+        }
+        current += '}';
+        i = j;
+        continue;
+      }
+
+      if (ch === '\\' && !inSingle && i + 1 < input.length) {
+        const next = input[i + 1];
+        if (inDouble) {
+          // Inside double quotes: only \$ \" \\ \` are escapes; keep backslash for others
+          if (next === '$' || next === '"' || next === '\\' || next === '`') {
+            current += next;
+          } else if (next === '*' || next === '?' || next === '[') {
+            current += '\x01' + next; // sentinel: quoted glob char
+          } else {
+            current += '\\' + next; // keep backslash literally
+          }
+        } else {
+          // Outside quotes: backslash escapes the next character
+          if (next === '*' || next === '?' || next === '[') {
+            current += '\x01' + next; // sentinel: quoted glob char
+          } else {
+            current += next;
+          }
+        }
+        i += 2;
+        continue;
+      }
+
+      // $'...' ANSI-C quoting: process escape sequences
+      if (ch === '$' && input[i + 1] === "'" && !inSingle && !inDouble) {
+        i += 2; // skip $'
+        while (i < input.length && input[i] !== "'") {
+          if (input[i] === '\\' && i + 1 < input.length) {
+            const esc = input[i + 1];
+            switch (esc) {
+              case 'n': current += '\n'; i += 2; break;
+              case 't': current += '\t'; i += 2; break;
+              case 'r': current += '\r'; i += 2; break;
+              case '\\': current += '\\'; i += 2; break;
+              case "'": current += "'"; i += 2; break;
+              case '"': current += '"'; i += 2; break;
+              case 'a': current += '\x07'; i += 2; break;
+              case 'b': current += '\b'; i += 2; break;
+              case 'e': case 'E': current += '\x1b'; i += 2; break;
+              case 'f': current += '\f'; i += 2; break;
+              case 'v': current += '\v'; i += 2; break;
+              case 'x': {
+                const hex = input.slice(i + 2, i + 4).match(/^[0-9a-fA-F]{1,2}/);
+                if (hex) { current += String.fromCharCode(parseInt(hex[0], 16)); i += 2 + hex[0].length; }
+                else { current += '\\x'; i += 2; }
+                break;
+              }
+              case 'u': {
+                const uni = input.slice(i + 2, i + 6).match(/^[0-9a-fA-F]{1,4}/);
+                if (uni) { current += String.fromCodePoint(parseInt(uni[0], 16)); i += 2 + uni[0].length; }
+                else { current += '\\u'; i += 2; }
+                break;
+              }
+              default:
+                if (esc >= '0' && esc <= '7') {
+                  const oct = input.slice(i + 1, i + 4).match(/^[0-7]{1,3}/);
+                  if (oct) { current += String.fromCharCode(parseInt(oct[0], 8)); i += 1 + oct[0].length; }
+                  else { current += '\\'; i++; }
+                } else {
+                  current += '\\' + esc; i += 2;
+                }
+            }
+          } else {
+            current += input[i]; i++;
+          }
+        }
+        if (i < input.length) i++; // skip closing '
+        continue;
+      }
+
+      if (ch === "'" && !inDouble) {
+        inSingle = !inSingle;
+        i++;
+        continue;
+      }
+
+      if (ch === '"' && !inSingle) {
+        inDouble = !inDouble;
+        i++;
+        continue;
+      }
+
+      if ((ch === ' ' || ch === '\t') && !inSingle && !inDouble) {
+        if (current) {
+          tokens.push(current);
+          current = '';
+        }
+        i++;
+        continue;
+      }
+
+      // Mark glob chars inside quotes so they won't be expanded
+      if ((inSingle || inDouble) && (ch === '*' || ch === '?' || ch === '[')) {
+        current += '\x01' + ch;
+        i++;
+        continue;
+      }
+
+      // Handle 2>&1, 2>>, and 2> stderr redirects
+      if (ch === '2' && !inSingle && !inDouble && (input[i + 1] === '>')) {
+        if (current) { tokens.push(current); current = ''; }
+        if (input[i + 2] === '&' && input[i + 3] === '1') {
+          tokens.push('2>&1');
+          i += 4;
+        } else if (input[i + 2] === '>') {
+          tokens.push('2>>');
+          i += 3;
+        } else {
+          tokens.push('2>');
+          i += 2;
+        }
+        continue;
+      }
+
+      // Handle >>, >| and > redirects (>| is zsh clobber, treated as >)
+      if (ch === '>' && !inSingle && !inDouble) {
+        // FD close: N>&- (current is digits)
+        if (current && /^\d+$/.test(current) && input[i + 1] === '&' && input[i + 2] === '-') {
+          tokens.push(current + '>&-');
+          current = '';
+          i += 3;
+          continue;
+        }
+        // `1>` is the explicit form of `>`; the 1 is an fd, not an argument
+        if (current === '1') current = '';
+        if (current) { tokens.push(current); current = ''; }
+        if (input[i + 1] === '>') {
+          tokens.push('>>');
+          i += 2;
+        } else if (input[i + 1] === '|') {
+          tokens.push('>');
+          i += 2;
+        } else {
+          tokens.push('>');
+          i++;
+        }
+        continue;
+      }
+
+      // Handle <<< here-string, << heredoc (already handled elsewhere), < stdin redirect
+      // But NOT <( which is process substitution
+      if (ch === '<' && !inSingle && !inDouble) {
+        if (input[i + 1] === '<' && input[i + 2] === '<') {
+          if (current) { tokens.push(current); current = ''; }
+          tokens.push('<<<');
+          i += 3;
+          continue;
+        }
+        // <( is process substitution — keep as part of arg, find matching )
+        if (input[i + 1] === '(') {
+          let depth = 1;
+          let j = i + 2;
+          while (j < input.length && depth > 0) {
+            if (input[j] === '(') depth++;
+            else if (input[j] === ')') depth--;
+            j++;
+          }
+          const procSub = input.slice(i, j);
+          if (current) { tokens.push(current); current = ''; }
+          tokens.push(procSub);
+          i = j;
+          continue;
+        }
+        // FD redirect: N< file (current is digits)
+        if (current && /^\d+$/.test(current)) {
+          tokens.push(current + '<');
+          current = '';
+          i++;
+          continue;
+        }
+        if (current) { tokens.push(current); current = ''; }
+        tokens.push('<');
+        i++;
+        continue;
+      }
+
+      current += ch;
+      i++;
+    }
+
+    if (current) tokens.push(current);
+    return tokens;
+  }
+
+  // ─── COMMAND SUBSTITUTION ─────────────────────────────────────────────────
+
+  private async expandCommandSubstitution(input: string, stderrWriter: (s: string) => void): Promise<string> {
+    const result: string[] = [];
+    let i = 0;
+    // Quote context of the text around substitutions: nothing expands inside
+    // single quotes, and a backslash escapes a following ` or $ (\` is a literal backtick)
+    let outerSQ = false, outerDQ = false;
+    while (i < input.length) {
+      const oc = input[i];
+      if (oc === "'" && !outerDQ) { outerSQ = !outerSQ; result.push(oc); i++; continue; }
+      if (outerSQ) { result.push(oc); i++; continue; }
+      if (oc === '"') { outerDQ = !outerDQ; result.push(oc); i++; continue; }
+      if (oc === '\\' && i + 1 < input.length) { result.push(oc + input[i + 1]); i += 2; continue; }
+      if (input[i] === '$' && input[i + 1] === '(' && input[i + 2] === '(') {
+        // Skip arithmetic expansion $((…)) — handled by expandArithmetic
+        result.push(input[i]);
+        i++;
+      } else if (input[i] === '$' && input[i + 1] === '(') {
+        let depth = 1;
+        let j = i + 2;
+        let subSQ = false, subDQ = false;
+        while (j < input.length && depth > 0) {
+          const sc = input[j];
+          if (sc === '\\' && !subSQ) { j += 2; continue; }
+          if (sc === "'" && !subDQ) { subSQ = !subSQ; j++; continue; }
+          if (sc === '"' && !subSQ) { subDQ = !subDQ; j++; continue; }
+          if (!subSQ && !subDQ) {
+            if (sc === '(') depth++;
+            if (sc === ')') depth--;
+          }
+          j++;
+        }
+        const subCmd = input.slice(i + 2, j - 1);
+        // $(< file) shorthand: read file contents directly
+        const fileReadMatch = subCmd.trim().match(/^<\s*(.+)$/);
+        let subOut: string;
+        if (fileReadMatch) {
+          const filePath = restoreExpansion(this.expandVars(fileReadMatch[1].trim())).replace(/^["']|["']$/g, '');
+          const resolved = this.fs.resolvePath(filePath, this.cwd);
+          try {
+            subOut = await this.fs.readFile(resolved, 'utf8') as string;
+            subOut = subOut.replace(/[\r\n]+$/, '');
+          } catch {
+            stderrWriter(`${filePath}: No such file or directory\r\n`);
+            subOut = '';
+          }
+        } else {
+          const subResult = await this.exec(subCmd);
+          if (subResult.stderr) stderrWriter(subResult.stderr);
+          subOut = subResult.stdout.replace(/[\r\n]+$/, '');
+        }
+        // If $() appears as the RHS of a variable assignment (VAR=$(...)), wrap the
+        // output in double-quotes so tokenize() preserves spaces. This matches bash
+        // semantics: VAR=$(cmd) preserves spaces, bare $(cmd) word-splits.
+        subOut = protectExpansion(subOut);
+        const preceding = result.join('');
+        if (/[A-Za-z_][A-Za-z0-9_]*=$/.test(preceding)) {
+          subOut = '"' + subOut + '"';
+        }
+        result.push(subOut);
+        i = j;
+      } else if (input[i] === '`') {
+        let j = input.indexOf('`', i + 1);
+        if (j === -1) { result.push(input.slice(i)); break; }
+        const subCmd = input.slice(i + 1, j);
+        const subResult = await this.exec(subCmd);
+        if (subResult.stderr) stderrWriter(subResult.stderr);
+        let subOut = protectExpansion(subResult.stdout.replace(/[\r\n]+$/, ''));
+        const preceding = result.join('');
+        if (/[A-Za-z_][A-Za-z0-9_]*=$/.test(preceding)) {
+          subOut = '"' + subOut + '"';
+        }
+        result.push(subOut);
+        i = j + 1;
+      } else {
+        result.push(input[i]);
+        i++;
+      }
+    }
+    return result.join('');
+  }
+
+  // ─── GLOB EXPANSION ──────────────────────────────────────────────────────
+
+  /**
+   * Expand glob patterns in args. Tokens containing \x01-prefixed glob chars
+   * Process substitution: <(cmd) runs cmd, writes output to a temp file, replaces with path.
+   * >(cmd) creates a temp file, runs cmd with stdin from that file after main command writes it.
+   * For simplicity, we only implement <(cmd) (input process substitution).
+   */
+  private async expandProcessSubstitution(args: string[], writeStderr: (s: string) => void): Promise<string[]> {
+    const result: string[] = [];
+    let tmpCounter = 0;
+    for (const arg of args) {
+      // Match <(command) — must be the entire arg or standalone
+      const match = arg.match(/^<\((.+)\)$/);
+      if (match) {
+        const subcmd = match[1];
+        try {
+          const { stdout } = await this.exec(subcmd);
+          const tmpPath = `/tmp/.procsub_${Date.now()}_${tmpCounter++}`;
+          await this.fs.writeFile(tmpPath, stdout);
+          result.push(tmpPath);
+        } catch (e: any) {
+          writeStderr(`kuber: process substitution failed: ${e.message}\r\n`);
+          result.push(arg);
+        }
+      } else {
+        result.push(arg);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * (from quoted strings) are NOT expanded — the sentinel is stripped instead.
+   * Follows bash behavior: no matches = keep the literal pattern.
+   */
+  private async expandGlobs(args: string[], writeStderr?: (s: string) => void): Promise<string[] | null> {
+    const result: string[] = [];
+    for (const arg of args) {
+      // Check for sentinel-marked (quoted) glob chars
+      const hasSentinel = arg.includes('\x01');
+      // Check for real (unquoted) glob chars (including extglob patterns)
+      const hasGlob = !hasSentinel && (/[*?[]/.test(arg) ||
+        (this.shoptopts.has('extglob') && /[?*+@!]\(/.test(arg)));
+
+      if (hasGlob) {
+        try {
+          // If globstar is not set, collapse ** to * so it won't recurse directories
+          let globPattern = arg;
+          if (!this.shoptopts.has('globstar')) {
+            globPattern = globPattern.replace(/\*\*/g, '*');
+          }
+          const matches = await this.fs.glob(globPattern, this.cwd, {
+            caseInsensitive: this.shoptopts.has('nocaseglob'),
+            dotglob: this.shoptopts.has('dotglob'),
+          });
+          if (matches.length > 0) {
+            result.push(...matches);
+          } else {
+            if (this.shoptopts.has('failglob')) {
+              if (writeStderr) writeStderr(`-bash: no match: ${arg}\r\n`);
+              return null;
+            }
+            // nullglob: return nothing; default: keep literal
+            if (!this.shoptopts.has('nullglob')) {
+              result.push(arg);
+            }
+          }
+        } catch {
+          result.push(arg);
+        }
+      } else {
+        // Strip sentinel markers and keep literal
+        result.push(arg.replace(/\x01/g, ''));
+      }
+    }
+    return result;
+  }
+
+  // ─── ARITHMETIC EXPANSION ─────────────────────────────────────────────────
+
+  private expandArithmetic(input: string): string {
+    let result = '';
+    let i = 0;
+    while (i < input.length) {
+      if (input[i] === '$' && input[i + 1] === '(' && input[i + 2] === '(') {
+        let depth = 1;
+        let j = i + 3;
+        while (j < input.length - 1 && depth > 0) {
+          if (input[j] === '(' && input[j + 1] === '(') { depth++; j += 2; continue; }
+          if (input[j] === ')' && input[j + 1] === ')') { depth--; if (depth === 0) break; j += 2; continue; }
+          j++;
+        }
+        const expr = input.slice(i + 3, j);
+        result += String(this.evalArithmetic(expr));
+        i = j + 2;
+      } else {
+        result += input[i];
+        i++;
+      }
+    }
+    return result;
+  }
+
+  private evalArithmetic(expr: string): number {
+    const trimmed = expr.trim();
+
+    // Handle comma-separated expressions: (( a=1, b=2 ))
+    if (trimmed.includes(',')) {
+      const parts = trimmed.split(',');
+      let result = 0;
+      for (const part of parts) result = this.evalArithmetic(part);
+      return result;
+    }
+
+    // Handle assignment: var = expr, var += expr, var -= expr, var *= expr, var /= expr, var %= expr
+    const assignMatch = trimmed.match(/^([A-Za-z_]\w*)\s*([-+*/%]?)=\s*(.+)$/);
+    if (assignMatch && assignMatch[2] !== '=' && assignMatch[2] !== '!') {
+      const [, varName, op, rhs] = assignMatch;
+      const rhsVal = this.evalArithmetic(rhs);
+      let result: number;
+      if (op === '') {
+        result = rhsVal;
+      } else {
+        const cur = parseInt(this.env[varName] || '0', 10);
+        switch (op) {
+          case '+': result = cur + rhsVal; break;
+          case '-': result = cur - rhsVal; break;
+          case '*': result = cur * rhsVal; break;
+          case '/': result = rhsVal !== 0 ? Math.trunc(cur / rhsVal) : 0; break;
+          case '%': result = rhsVal !== 0 ? cur % rhsVal : 0; break;
+          default: result = rhsVal;
+        }
+      }
+      this.env[varName] = String(result);
+      return result;
+    }
+
+    // Handle post-increment/decrement: var++, var--
+    const postMatch = trimmed.match(/^([A-Za-z_]\w*)\s*(\+\+|--)$/);
+    if (postMatch) {
+      const cur = parseInt(this.env[postMatch[1]] || '0', 10);
+      this.env[postMatch[1]] = String(postMatch[2] === '++' ? cur + 1 : cur - 1);
+      return cur; // return old value
+    }
+
+    // Handle pre-increment/decrement: ++var, --var
+    const preMatch = trimmed.match(/^(\+\+|--)([A-Za-z_]\w*)$/);
+    if (preMatch) {
+      const newVal = parseInt(this.env[preMatch[2]] || '0', 10) + (preMatch[1] === '++' ? 1 : -1);
+      this.env[preMatch[2]] = String(newVal);
+      return newVal; // return new value
+    }
+
+    // Replace variable references (including positional params $1, $2, etc.)
+    let expanded = trimmed.replace(/\$\{?([A-Za-z_]\w*|\d+)\}?/g, (_, name: string) => this.env[name] || '0');
+    expanded = expanded.replace(/\b([A-Za-z_]\w*)\b/g, (match) => {
+      if (/^\d+$/.test(match)) return match;
+      return this.env[match] || '0';
+    });
+    try {
+      return this.safeArithEval(expanded.trim());
+    } catch {
+      return 0;
+    }
+  }
+
+  private safeArithEval(expr: string): number {
+    type Token = { type: 'num' | 'op' | 'paren'; value: any };
+    const tokens: Token[] = [];
+    let i = 0;
+    while (i < expr.length) {
+      if (/\s/.test(expr[i])) { i++; continue; }
+      if (/\d/.test(expr[i])) {
+        let num = '';
+        while (i < expr.length && /\d/.test(expr[i])) { num += expr[i]; i++; }
+        tokens.push({ type: 'num', value: parseInt(num) });
+        continue;
+      }
+      if (expr[i] === '-' && (tokens.length === 0 || tokens[tokens.length - 1].type === 'op' || tokens[tokens.length - 1].value === '(')) {
+        let num = '-';
+        i++;
+        while (i < expr.length && /\d/.test(expr[i])) { num += expr[i]; i++; }
+        tokens.push({ type: 'num', value: parseInt(num) });
+        continue;
+      }
+      // Multi-char operators (check longest first)
+      const ops2 = ['**', '<=', '>=', '==', '!=', '&&', '||', '<<', '>>'];
+      let found = false;
+      for (const op of ops2) {
+        if (expr.slice(i, i + op.length) === op) { tokens.push({ type: 'op', value: op }); i += op.length; found = true; break; }
+      }
+      if (found) continue;
+      // Single-char operators
+      if ('+-*/%<>&|^~!?:'.includes(expr[i])) { tokens.push({ type: 'op', value: expr[i] }); i++; continue; }
+      if (expr[i] === '(') { tokens.push({ type: 'paren', value: '(' }); i++; continue; }
+      if (expr[i] === ')') { tokens.push({ type: 'paren', value: ')' }); i++; continue; }
+      i++;
+    }
+
+    let pos = 0;
+    const peek = () => tokens[pos];
+    const next = () => tokens[pos++];
+
+    // Precedence (lowest to highest): ternary ?:, ||, &&, |, ^, &, ==/!=, </>/<=/>=, <>/<>>, +/-, */÷/%, **, unary !/~
+    const parseAtom = (): number => {
+      const t = peek();
+      if (!t) return 0;
+      if (t.type === 'num') { next(); return t.value; }
+      if (t.value === '(') { next(); const v = parseTernary(); if (peek()?.value === ')') next(); return v; }
+      // Unary operators: !, ~
+      if (t.value === '!') { next(); return parseAtom() === 0 ? 1 : 0; }
+      if (t.value === '~') { next(); return ~parseAtom(); }
+      return 0;
+    };
+    const parsePow = (): number => {
+      let left = parseAtom();
+      while (peek()?.value === '**') { next(); left = Math.pow(left, parseAtom()); }
+      return left;
+    };
+    const parseMul = (): number => {
+      let left = parsePow();
+      while (peek() && ['*', '/', '%'].includes(peek().value)) {
+        const op = next().value;
+        const right = parsePow();
+        if (op === '*') left *= right;
+        else if (op === '/') left = right === 0 ? 0 : Math.trunc(left / right);
+        else left = right === 0 ? 0 : left % right;
+      }
+      return left;
+    };
+    const parseAdd = (): number => {
+      let left = parseMul();
+      while (peek() && ['+', '-'].includes(peek().value)) {
+        const op = next().value;
+        left = op === '+' ? left + parseMul() : left - parseMul();
+      }
+      return left;
+    };
+    const parseShift = (): number => {
+      let left = parseAdd();
+      while (peek() && ['<<', '>>'].includes(peek().value)) {
+        const op = next().value;
+        const right = parseAdd();
+        left = op === '<<' ? left << right : left >> right;
+      }
+      return left;
+    };
+    const parseRel = (): number => {
+      let left = parseShift();
+      while (peek() && ['<', '>', '<=', '>='].includes(peek().value)) {
+        const op = next().value;
+        const right = parseShift();
+        if (op === '<') left = left < right ? 1 : 0;
+        else if (op === '>') left = left > right ? 1 : 0;
+        else if (op === '<=') left = left <= right ? 1 : 0;
+        else left = left >= right ? 1 : 0;
+      }
+      return left;
+    };
+    const parseEq = (): number => {
+      let left = parseRel();
+      while (peek() && ['==', '!='].includes(peek().value)) {
+        const op = next().value;
+        const right = parseRel();
+        left = op === '==' ? (left === right ? 1 : 0) : (left !== right ? 1 : 0);
+      }
+      return left;
+    };
+    const parseBitAnd = (): number => {
+      let left = parseEq();
+      while (peek()?.value === '&') { next(); left = left & parseEq(); }
+      return left;
+    };
+    const parseBitXor = (): number => {
+      let left = parseBitAnd();
+      while (peek()?.value === '^') { next(); left = left ^ parseBitAnd(); }
+      return left;
+    };
+    const parseBitOr = (): number => {
+      let left = parseBitXor();
+      while (peek()?.value === '|') { next(); left = left | parseBitXor(); }
+      return left;
+    };
+    const parseLogAnd = (): number => {
+      let left = parseBitOr();
+      while (peek()?.value === '&&') { next(); const right = parseBitOr(); left = (left !== 0 && right !== 0) ? 1 : 0; }
+      return left;
+    };
+    const parseLogOr = (): number => {
+      let left = parseLogAnd();
+      while (peek()?.value === '||') { next(); const right = parseLogAnd(); left = (left !== 0 || right !== 0) ? 1 : 0; }
+      return left;
+    };
+    const parseTernary = (): number => {
+      const cond = parseLogOr();
+      if (peek()?.value === '?') {
+        next(); // consume ?
+        const trueVal = parseTernary();
+        if (peek()?.value === ':') next(); // consume :
+        const falseVal = parseTernary();
+        return cond !== 0 ? trueVal : falseVal;
+      }
+      return cond;
+    };
+    return parseTernary();
+  }
+
+  // ─── SHELL FUNCTIONS ──────────────────────────────────────────────────────
+
+  private parseFunctionDef(input: string): { name: string; body: string } | null {
+    let match = input.match(/^(\w+)\s*\(\)\s*\{([\s\S]*)\}$/);
+    if (!match) match = input.match(/^function\s+(\w+)\s*(?:\(\))?\s*\{([\s\S]*)\}$/);
+    if (match) return { name: match[1], body: match[2].trim() };
+    return null;
+  }
+
+  private async execFunction(
+    name: string, args: string[],
+    writeStdout: (s: string) => void, writeStderr: (s: string) => void
+  ): Promise<number> {
+    const func = this.functions[name];
+    if (!func) return 127;
+
+    // Save and set positional parameters
+    const saved: Record<string, string | undefined> = {};
+    for (let i = 0; i <= args.length; i++) saved[String(i)] = this.env[String(i)];
+    saved['#'] = this.env['#'];
+    saved['@'] = this.env['@'];
+
+    this.env['0'] = name;
+    for (let i = 0; i < args.length; i++) this.env[String(i + 1)] = args[i];
+    this.env['#'] = String(args.length);
+    this.env['@'] = args.join(' ');
+
+    // Track FUNCNAME and BASH_SOURCE stacks
+    const prevFuncname = this.arrays.get('FUNCNAME') || [];
+    this.arrays.set('FUNCNAME', [name, ...prevFuncname]);
+    const prevBashSource = this.arrays.get('BASH_SOURCE') || [];
+    this.arrays.set('BASH_SOURCE', ['main', ...prevBashSource]);
+    this.callStack.push({ funcName: name, source: 'main' });
+
+    // Push local variable frame for `local` declarations
+    this.localVarStack.push(new Map());
+
+    // Execute body — catch ReturnSignal for `return [N]`
+    let exitCode = 0;
+    try {
+      exitCode = await this.execute(func.body, writeStdout, writeStderr);
+    } catch (e) {
+      if (e instanceof ReturnSignal) {
+        exitCode = e.code;
+      } else {
+        // Restore before re-throwing
+        this.restoreLocalVars();
+        this.arrays.set('FUNCNAME', prevFuncname);
+        this.arrays.set('BASH_SOURCE', prevBashSource);
+        this.callStack.pop();
+        for (const key of Object.keys(saved)) {
+          if (saved[key] === undefined) delete this.env[key];
+          else this.env[key] = saved[key]!;
+        }
+        throw e;
+      }
+    }
+
+    // Pop local variable frame — restore saved values
+    this.restoreLocalVars();
+
+    // Restore FUNCNAME and BASH_SOURCE stacks
+    this.arrays.set('FUNCNAME', prevFuncname);
+    this.arrays.set('BASH_SOURCE', prevBashSource);
+    this.callStack.pop();
+
+    // Restore positional params
+    for (const key of Object.keys(saved)) {
+      if (saved[key] === undefined) delete this.env[key];
+      else this.env[key] = saved[key]!;
+    }
+
+    return exitCode;
+  }
+
+  // ─── CONTROL STRUCTURES ───────────────────────────────────────────────────
+
+  /** Stdin for the next execute() call's first command (runHeadedPipeline, functions, eval, sh -c) */
+  private injectedStdin: string | null = null;
+
+  /** execute() with `stdin` as the input of its first command, like `… | sh -c CMD`. */
+  executeWithStdin(
+    line: string, stdin: string,
+    writeStdout: (s: string) => void, writeStderr?: (s: string) => void,
+  ): Promise<number> {
+    this.injectedStdin = stdin;
+    return this.execute(line, writeStdout, writeStderr, false, undefined, true);
+  }
+
+  private async runHeadedPipeline(
+    parts: string[], stdin: string,
+    writeStdout: (s: string) => void, writeStderr: (s: string) => void, terminalOverride?: any,
+  ): Promise<number> {
+    const head = parts[0].trim();
+    let captured = '';
+    const capture = (s: string) => { captured += s; };
+    let code: number;
+    if (head.startsWith('(') && head.endsWith(')')) {
+      const result = await this.fork().exec(head.slice(1, -1).trim());
+      captured = result.stdout;
+      if (result.stderr) writeStderr(result.stderr.replace(/\n/g, '\r\n'));
+      code = result.exitCode;
+    } else if (stdin) {
+      code = await this.execControlStructurePiped(head, stdin, capture, writeStderr);
+    } else {
+      code = await this.execControlStructure(head, capture, writeStderr);
+    }
+    if (this.abortController?.signal.aborted) return 130;
+    this.injectedStdin = captured.replace(/\r\n/g, '\n');
+    const rest = parts.slice(1).join('|');
+    const restCode = await this.execute(rest, writeStdout, writeStderr, false, terminalOverride || this.terminal, true);
+    this.injectedStdin = null;
+    return this.options.has('pipefail') && code !== 0 && restCode === 0 ? code : restCode;
+  }
+
+  private isControlStructure(input: string): boolean {
+    return /^if\s+/.test(input) || /^while\s+/.test(input) || /^until\s+/.test(input) || /^for\s+/.test(input) || /^case\s+/.test(input) || /^select\s+/.test(input)
+      || isBraceGroup(input);
+  }
+
+  /** Brace, arithmetic, command-substitution, and variable expansion of command text */
+  private async expandWords(text: string, writeStderr: (s: string) => void): Promise<string> {
+    let expanded = this.expandBraces(text);
+    expanded = this.expandArithmetic(expanded);
+    expanded = await this.expandCommandSubstitution(expanded, writeStderr);
+    return this.expandVars(expanded);
+  }
+
+  /**
+   * Run a control structure, applying redirections written after its closing
+   * keyword (`done < file`, `fi > out`, `done 2>/dev/null`, ...).
+   */
+  private async execControlStructure(
+    input: string, writeStdout: (s: string) => void, writeStderr: (s: string) => void,
+    pipeStdin?: string,
+  ): Promise<number> {
+    const { compound, redirects } = splitCompoundRedirects(input);
+    if (!redirects.length) {
+      return pipeStdin === undefined
+        ? this.execControlStructureCore(compound, writeStdout, writeStderr)
+        : this.execControlStructureWithStdin(compound, pipeStdin, writeStdout, writeStderr);
+    }
+    let stdin = pipeStdin;
+    let out = writeStdout, err = writeStderr;
+    let outFile: { path: string; append: boolean } | null = null;
+    let captured = '';
+    for (const r of redirects) {
+      const target = restoreExpansion(this.expandVars(r.target));
+      if (r.op === '<') {
+        try {
+          const data = await this.fs.readFile(this.fs.resolvePath(target, this.cwd), 'utf8');
+          stdin = typeof data === 'string' ? data : new TextDecoder().decode(data);
+        } catch {
+          writeStderr(`kuber: ${target}: No such file or directory\r\n`);
+          return 1;
+        }
+      } else if (r.op === '2>&1') {
+        err = (s) => out(s);
+      } else if (r.op === '2>' || r.op === '2>>') {
+        err = target === '/dev/null' ? () => {} : writeStderr;
+      } else if (r.op === '>' || r.op === '>>' || r.op === '&>') {
+        if (r.op === '&>') err = (s) => out(s);
+        if (target === '/dev/null') { out = () => {}; continue; }
+        outFile = { path: this.fs.resolvePath(target, this.cwd), append: r.op === '>>' };
+        out = (s) => { captured += s; };
+      }
+    }
+    const code = stdin === undefined
+      ? await this.execControlStructureCore(compound, out, err)
+      : await this.execControlStructureWithStdin(compound, stdin, out, err);
+    if (outFile) {
+      const text = captured.replace(/\r\n/g, '\n');
+      if (outFile.append) await this.fs.appendFile(outFile.path, text);
+      else await this.fs.writeFile(outFile.path, text);
+    }
+    return code;
+  }
+
+  private async execControlStructureCore(
+    input: string, writeStdout: (s: string) => void, writeStderr: (s: string) => void
+  ): Promise<number> {
+    if (/^if\s+/.test(input)) return this.execIf(input, writeStdout, writeStderr);
+    if (/^while\s+/.test(input)) return this.execWhile(input, writeStdout, writeStderr);
+    if (/^until\s+/.test(input)) return this.execUntil(input, writeStdout, writeStderr);
+    if (/^for\s+/.test(input)) return this.execFor(input, writeStdout, writeStderr);
+    if (/^case\s+/.test(input)) return this.execCase(input, writeStdout, writeStderr);
+    if (/^select\s+/.test(input)) return this.execSelect(input, writeStdout, writeStderr);
+    if (isBraceGroup(input)) {
+      // { list; } runs in the current shell
+      const inner = input.slice(1, input.lastIndexOf('}')).trim().replace(/;\s*$/, '');
+      return inner ? this.execute(inner, writeStdout, writeStderr, false, undefined, true) : 0;
+    }
+    return 0;
+  }
+
+  /**
+   * Execute a control structure as a pipeline segment with piped stdin.
+   * Used for patterns like: echo "data" | while read line; do ...; done
+   */
+  private async execControlStructurePiped(
+    input: string, pipeStdin: string,
+    writeStdout: (s: string) => void, writeStderr: (s: string) => void
+  ): Promise<number> {
+    return this.execControlStructure(input, writeStdout, writeStderr, pipeStdin);
+  }
+
+  private async execControlStructureWithStdin(
+    input: string, pipeStdin: string,
+    writeStdout: (s: string) => void, writeStderr: (s: string) => void
+  ): Promise<number> {
+    if (/^while\s+/.test(input)) return this.execWhile(input, writeStdout, writeStderr, pipeStdin);
+    // For other control structures, set __PIPE_STDIN env and delegate
+    const saved = this.env['__PIPE_STDIN'];
+    this.env['__PIPE_STDIN'] = pipeStdin;
+    // A brace group's first command reads the pipe too: `… | { cat; }`
+    if (isBraceGroup(input)) this.injectedStdin = pipeStdin;
+    const result = await this.execControlStructureCore(input, writeStdout, writeStderr);
+    if (saved === undefined) delete this.env['__PIPE_STDIN'];
+    else this.env['__PIPE_STDIN'] = saved;
+    return result;
+  }
+
+  private async evalCondition(
+    condition: string, writeStdout: (s: string) => void, writeStderr: (s: string) => void
+  ): Promise<number> {
+    const trimmed = condition.trim();
+    // [[ ... ]] syntax (bash double-bracket test)
+    if (trimmed.startsWith('[[') && trimmed.endsWith(']]')) {
+      return this.evalTest(trimmed.slice(2, -2).trim());
+    }
+    // [ ... ] syntax
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      return this.evalTest(trimmed.slice(1, -1).trim());
+    }
+    if (trimmed.startsWith('test ')) {
+      return this.evalTest(trimmed.slice(5));
+    }
+    // (( expr )) — arithmetic condition
+    if (trimmed.startsWith('((') && trimmed.endsWith('))')) {
+      const expr = this.expandVars(trimmed.slice(2, -2).trim());
+      return this.evalArithmetic(expr) !== 0 ? 0 : 1;
+    }
+    // Execute as command
+    const result = await this.exec(trimmed);
+    if (result.stderr) writeStderr(result.stderr);
+    if (result.stdout) writeStdout(result.stdout);
+    return result.exitCode;
+  }
+
+  private async evalTest(args: string): Promise<number> {
+    // Expanded values arrive with stand-ins for quotes/operators (protectExpansion)
+    const tokens = args.split(/\s+/).map(restoreExpansion);
+    if (tokens.length === 0) return 1;
+
+    // Strip surrounding quotes from each token (vars already expanded by caller)
+    const strip = (t: string) => {
+      if ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'"))) {
+        return t.slice(1, -1);
+      }
+      return t;
+    };
+
+    // Handle compound expressions with -a (AND) and -o (OR)
+    const oIdx = tokens.indexOf('-o');
+    if (oIdx > 0 && oIdx < tokens.length - 1) {
+      const left = await this.evalTest(tokens.slice(0, oIdx).join(' '));
+      const right = await this.evalTest(tokens.slice(oIdx + 1).join(' '));
+      return (left === 0 || right === 0) ? 0 : 1;
+    }
+    const aIdx = tokens.indexOf('-a');
+    if (aIdx > 0 && aIdx < tokens.length - 1) {
+      const left = await this.evalTest(tokens.slice(0, aIdx).join(' '));
+      const right = await this.evalTest(tokens.slice(aIdx + 1).join(' '));
+      return (left === 0 && right === 0) ? 0 : 1;
+    }
+
+    // Single arg: true if non-empty string
+    if (tokens.length === 1) {
+      return strip(tokens[0]) !== '' ? 0 : 1;
+    }
+
+    if (tokens.length === 2) {
+      const op = tokens[0];
+      const expanded = strip(tokens[1]);
+      switch (op) {
+        case '-z': return expanded === '' ? 0 : 1;
+        case '-n': return expanded !== '' ? 0 : 1;
+        case '-e': case '-r': case '-w': case '-x':
+          try { await this.fs.stat(this.fs.resolvePath(expanded, this.cwd)); return 0; } catch { return 1; }
+        case '-f':
+          try { const s = await this.fs.stat(this.fs.resolvePath(expanded, this.cwd)); return s.type === 'file' ? 0 : 1; } catch { return 1; }
+        case '-d':
+          try { const s = await this.fs.stat(this.fs.resolvePath(expanded, this.cwd)); return s.type === 'dir' ? 0 : 1; } catch { return 1; }
+        case '-s':
+          try {
+            const s = await this.fs.stat(this.fs.resolvePath(expanded, this.cwd));
+            return s.type === 'file' && (s.size ?? 0) > 0 ? 0 : 1;
+          } catch { return 1; }
+        case '-L': case '-h':
+          try {
+            const s = await this.fs.stat(this.fs.resolvePath(expanded, this.cwd));
+            return s.type === 'symlink' ? 0 : 1;
+          } catch { return 1; }
+        case '-v': return (expanded in this.env) ? 0 : 1;
+        case '-R': return this.namerefs.has(expanded) ? 0 : 1;
+        case '!': return (await this.evalTest(tokens.slice(1).join(' '))) === 0 ? 1 : 0;
+      }
+    }
+
+    if (tokens.length === 3) {
+      const left = strip(tokens[0]);
+      const op = tokens[1];
+      const right = strip(tokens[2]);
+      switch (op) {
+        case '=': case '==': {
+          // Support glob patterns (and extglob) in [[ ]] (*, ?, [...], ?()|*()...)
+          const hasGlob = right.includes('*') || right.includes('?') || right.includes('[') ||
+            (this.shoptopts.has('extglob') && /[?*+@!]\(/.test(right));
+          if (hasGlob) {
+            const re = new RegExp('^' + this.globToRegex(right) + '$');
+            return re.test(left) ? 0 : 1;
+          }
+          return left === right ? 0 : 1;
+        }
+        case '!=': {
+          const hasGlob2 = right.includes('*') || right.includes('?') || right.includes('[') ||
+            (this.shoptopts.has('extglob') && /[?*+@!]\(/.test(right));
+          if (hasGlob2) {
+            const re = new RegExp('^' + this.globToRegex(right) + '$');
+            return re.test(left) ? 1 : 0;
+          }
+          return left !== right ? 0 : 1;
+        }
+        case '-eq': return parseInt(left) === parseInt(right) ? 0 : 1;
+        case '-ne': return parseInt(left) !== parseInt(right) ? 0 : 1;
+        case '-lt': return parseInt(left) < parseInt(right) ? 0 : 1;
+        case '-le': return parseInt(left) <= parseInt(right) ? 0 : 1;
+        case '-gt': return parseInt(left) > parseInt(right) ? 0 : 1;
+        case '-ge': return parseInt(left) >= parseInt(right) ? 0 : 1;
+        case '=~': {
+          // Regex match (bash [[ =~ ]])
+          try {
+            const re = new RegExp(right);
+            const match = left.match(re);
+            if (match) {
+              // Set BASH_REMATCH array
+              this.arrays.set('BASH_REMATCH', match.map(m => m ?? ''));
+              return 0;
+            }
+            return 1;
+          } catch { return 1; }
+        }
+        case '<': return left < right ? 0 : 1;
+        case '>': return left > right ? 0 : 1;
+      }
+    }
+
+    return args.trim() !== '' ? 0 : 1;
+  }
+
+  private async execIf(
+    input: string, writeStdout: (s: string) => void, writeStderr: (s: string) => void
+  ): Promise<number> {
+    // Normalize to semicolons for easier parsing
+    const joined = input.replace(/\r?\n/g, '; ').replace(/;\s*;/g, ';');
+
+    // Parse if/elif/else/fi with depth tracking for nested if blocks
+    interface IfBranch { condition: string; body: string; }
+    const branches: IfBranch[] = [];
+    let elseBody = '';
+
+    const tokens = this.shellTokenScan(joined);
+    // Find the structure at depth 0
+    type Marker = { word: string; pos: number };
+    const depth0: Marker[] = [];
+    let ifDepth = 0;
+    for (const tok of tokens) {
+      if (tok.word === 'if') {
+        if (ifDepth === 0) depth0.push(tok);
+        ifDepth++;
+      } else if (tok.word === 'fi') {
+        ifDepth--;
+        if (ifDepth === 0) depth0.push(tok);
+      } else if (ifDepth === 1 && (tok.word === 'then' || tok.word === 'elif' || tok.word === 'else')) {
+        depth0.push(tok);
+      }
+    }
+
+    // Parse structure: if COND then BODY [elif COND then BODY]* [else BODY] fi
+    let i = 0;
+    while (i < depth0.length) {
+      const cur = depth0[i];
+      if (cur.word === 'if' || cur.word === 'elif') {
+        // Find the 'then' after this
+        const thenMarker = depth0[i + 1];
+        if (!thenMarker || thenMarker.word !== 'then') { writeStderr('if: syntax error\r\n'); return 1; }
+        const condStr = joined.slice(cur.pos + cur.word.length, thenMarker.pos).trim().replace(/^;\s*/, '').replace(/;\s*$/, '').trim();
+        // Find the next elif/else/fi
+        const nextMarker = depth0[i + 2];
+        const bodyEnd = nextMarker ? nextMarker.pos : joined.length;
+        const bodyStr = joined.slice(thenMarker.pos + 4, bodyEnd).trim().replace(/^;\s*/, '').replace(/;\s*$/, '').trim();
+        branches.push({ condition: condStr, body: bodyStr });
+        i += 2;
+      } else if (cur.word === 'else') {
+        const nextMarker = depth0[i + 1]; // should be fi
+        const bodyEnd = nextMarker ? nextMarker.pos : joined.length;
+        elseBody = joined.slice(cur.pos + 4, bodyEnd).trim().replace(/^;\s*/, '').replace(/;\s*$/, '').trim();
+        i++;
+      } else if (cur.word === 'fi') {
+        break;
+      } else {
+        i++;
+      }
+    }
+
+    if (branches.length === 0) { writeStderr('if: syntax error\r\n'); return 1; }
+
+    // Evaluate branches in order
+    for (const branch of branches) {
+      const expandedCond = this.expandVars(await this.expandCommandSubstitution(this.expandArithmetic(branch.condition), writeStderr));
+      const condResult = await this.evalCondition(expandedCond, writeStdout, writeStderr);
+      if (condResult === 0) {
+        return branch.body.trim() ? this.execute(branch.body, writeStdout, writeStderr) : 0;
+      }
+    }
+
+    // No branch matched, try else
+    if (elseBody) {
+      return this.execute(elseBody, writeStdout, writeStderr);
+    }
+    return 0;
+  }
+
+  /**
+   * Parse a loop construct (while/until/for) extracting condition and body.
+   * Handles nested loops by tracking do/done depth.
+   */
+  private parseLoopConstruct(input: string, keyword: string): { condition: string; body: string } | null {
+    // Find '; do ' or standalone 'do' with depth tracking
+    const joined = input.replace(/\r?\n/g, '; ');
+    // Scan for 'do' at depth 0 (not inside nested for/while/until)
+    let depth = 0;
+    let doPos = -1;
+    let donePos = -1;
+    const tokens = this.shellTokenScan(joined);
+    for (const tok of tokens) {
+      if (tok.word === 'for' || tok.word === 'while' || tok.word === 'until' || tok.word === 'select') {
+        if (tok.pos > 0) depth++; // nested loop (skip the outermost keyword)
+      } else if (tok.word === 'do') {
+        if (depth === 0) { doPos = tok.pos; }
+        else depth--; // absorb do for the nested loop
+      } else if (tok.word === 'done') {
+        if (doPos >= 0 && depth === 0) { donePos = tok.pos; break; }
+        else if (depth > 0) depth--; // nested done
+      }
+    }
+    if (doPos < 0) return null;
+
+    // Condition: between keyword and 'do'
+    let condStart = keyword.length;
+    let condEnd = doPos;
+    // Handle "; do" — strip trailing semicolons
+    let condStr = joined.slice(condStart, condEnd).trim().replace(/;\s*$/, '').trim();
+
+    // Body: between 'do' and last 'done'
+    let bodyStart = doPos + 2; // length of 'do'
+    let bodyEnd = donePos >= 0 ? donePos : joined.length;
+    let bodyStr = joined.slice(bodyStart, bodyEnd).trim().replace(/^;\s*/, '').replace(/;\s*$/, '').trim();
+
+    return { condition: condStr, body: bodyStr };
+  }
+
+  /**
+   * Scan input for shell keywords at word boundaries, respecting quotes.
+   */
+  private shellTokenScan(input: string): { word: string; pos: number }[] {
+    const results: { word: string; pos: number }[] = [];
+    let inSQ = false, inDQ = false;
+    let i = 0;
+    const keywords = ['for', 'while', 'until', 'select', 'do', 'done', 'if', 'then', 'elif', 'else', 'fi', 'case', 'esac', 'in'];
+    while (i < input.length) {
+      const ch = input[i];
+      if (ch === '\\' && !inSQ) { i += 2; continue; }
+      if (ch === "'" && !inDQ) { inSQ = !inSQ; i++; continue; }
+      if (ch === '"' && !inSQ) { inDQ = !inDQ; i++; continue; }
+      if (inSQ || inDQ) { i++; continue; }
+      // Check word boundary
+      const prevCh = i > 0 ? input[i - 1] : ' ';
+      if (/[\s;]/.test(prevCh) || i === 0) {
+        for (const kw of keywords) {
+          if (input.slice(i, i + kw.length) === kw) {
+            const after = input[i + kw.length];
+            if (after === undefined || /[\s;]/.test(after)) {
+              results.push({ word: kw, pos: i });
+              i += kw.length;
+              break;
+            }
+          }
+        }
+      }
+      i++;
+    }
+    return results;
+  }
+
+  private async execWhile(
+    input: string, writeStdout: (s: string) => void, writeStderr: (s: string) => void,
+    pipeStdin?: string,
+  ): Promise<number> {
+    const parsed = this.parseLoopConstruct(input, 'while');
+    if (!parsed) { writeStderr('while: syntax error\r\n'); return 1; }
+
+    // If piped stdin is provided, store remaining lines for `read` to consume
+    const savedPipeStdin = this.env['__PIPE_STDIN'];
+    if (pipeStdin !== undefined) {
+      this.env['__PIPE_STDIN'] = pipeStdin;
+    }
+
+    let iter = 0;
+    while (iter++ < LOOP_ITERATION_LIMIT) {
+      if (iter % 1000 === 0) await yieldToEventLoop(); // keep the page responsive in long loops
+      // Expand vars in condition each iteration (loop vars like $X change)
+      const expandedCond = this.expandVars(await this.expandCommandSubstitution(this.expandArithmetic(parsed.condition), writeStderr));
+      if ((await this.evalCondition(expandedCond, writeStdout, writeStderr)) !== 0) break;
+      try {
+        if (parsed.body.trim()) await this.execute(parsed.body, writeStdout, writeStderr);
+      } catch (e) {
+        if (e instanceof BreakSignal) { if (e.levels > 1) throw new BreakSignal(e.levels - 1); break; }
+        if (e instanceof ContinueSignal) { if (e.levels > 1) throw new ContinueSignal(e.levels - 1); continue; }
+        throw e;
+      }
+    }
+
+    // Restore
+    if (pipeStdin !== undefined) {
+      if (savedPipeStdin === undefined) delete this.env['__PIPE_STDIN'];
+      else this.env['__PIPE_STDIN'] = savedPipeStdin;
+    }
+    return 0;
+  }
+
+  private async execUntil(
+    input: string, writeStdout: (s: string) => void, writeStderr: (s: string) => void
+  ): Promise<number> {
+    const parsed = this.parseLoopConstruct(input, 'until');
+    if (!parsed) { writeStderr('until: syntax error\r\n'); return 1; }
+
+    let iter = 0;
+    while (iter++ < LOOP_ITERATION_LIMIT) {
+      if (iter % 1000 === 0) await yieldToEventLoop();
+      const expandedCond = this.expandVars(await this.expandCommandSubstitution(this.expandArithmetic(parsed.condition), writeStderr));
+      if ((await this.evalCondition(expandedCond, writeStdout, writeStderr)) === 0) break;
+      try {
+        if (parsed.body.trim()) await this.execute(parsed.body, writeStdout, writeStderr);
+      } catch (e) {
+        if (e instanceof BreakSignal) { if (e.levels > 1) throw new BreakSignal(e.levels - 1); break; }
+        if (e instanceof ContinueSignal) { if (e.levels > 1) throw new ContinueSignal(e.levels - 1); continue; }
+        throw e;
+      }
+    }
+    return 0;
+  }
+
+  private async execFor(
+    input: string, writeStdout: (s: string) => void, writeStderr: (s: string) => void
+  ): Promise<number> {
+    const parsed = this.parseLoopConstruct(input, 'for');
+    if (!parsed) { writeStderr('for: syntax error\r\n'); return 1; }
+
+    // C-style for loop: for ((init; test; update))
+    const cStyleMatch = parsed.condition.match(/^\(\((.+)\)\)$/s);
+    if (cStyleMatch) {
+      const parts = cStyleMatch[1].split(';').map(s => s.trim());
+      if (parts.length !== 3) { writeStderr('for: syntax error in arithmetic\r\n'); return 1; }
+      const [init, test, update] = parts;
+      // Execute init expression
+      this.evalArithmetic(init);
+      // Loop
+      let iter = 0;
+      while (iter++ < LOOP_ITERATION_LIMIT) {
+        if (iter % 1000 === 0) await yieldToEventLoop();
+        // Evaluate test — 0 means false (stop)
+        if (test && this.evalArithmetic(test) === 0) break;
+        // Execute body
+        try {
+          if (parsed.body.trim()) await this.execute(parsed.body, writeStdout, writeStderr);
+        } catch (e) {
+          if (e instanceof BreakSignal) { if (e.levels > 1) throw new BreakSignal(e.levels - 1); break; }
+          if (e instanceof ContinueSignal) { if (e.levels > 1) throw new ContinueSignal(e.levels - 1); /* fall through to update */ }
+          else throw e;
+        }
+        // Execute update
+        if (update) this.evalArithmetic(update);
+      }
+      return 0;
+    }
+
+    // Parse "VAR in item1 item2 item3" from condition
+    const forMatch = parsed.condition.match(/^(\w+)\s+in\s+(.+)$/);
+    if (!forMatch) { writeStderr('for: syntax error\r\n'); return 1; }
+
+    const varName = forMatch[1];
+    const itemsStr = await this.expandCommandSubstitution(this.expandArithmetic(forMatch[2]), writeStderr);
+    const items = this.expandVars(itemsStr).split(/\s+/).filter(Boolean).map(restoreExpansion);
+    for (const item of items) {
+      this.env[varName] = item;
+      try {
+        if (parsed.body.trim()) await this.execute(parsed.body, writeStdout, writeStderr);
+      } catch (e) {
+        if (e instanceof BreakSignal) { if (e.levels > 1) throw new BreakSignal(e.levels - 1); break; }
+        if (e instanceof ContinueSignal) { if (e.levels > 1) throw new ContinueSignal(e.levels - 1); continue; }
+        throw e;
+      }
+    }
+    return 0;
+  }
+
+  private async execSelect(
+    input: string, writeStdout: (s: string) => void, writeStderr: (s: string) => void
+  ): Promise<number> {
+    const parsed = this.parseLoopConstruct(input, 'select');
+    if (!parsed) { writeStderr('select: syntax error\r\n'); return 1; }
+
+    // Parse "VAR in item1 item2 item3" from condition
+    const selMatch = parsed.condition.match(/^(\w+)\s+in\s+(.+)$/);
+    if (!selMatch) { writeStderr('select: syntax error\r\n'); return 1; }
+
+    const varName = selMatch[1];
+    const itemsStr = await this.expandCommandSubstitution(this.expandArithmetic(selMatch[2]), writeStderr);
+    const items = this.expandVars(itemsStr).split(/\s+/).filter(Boolean).map(restoreExpansion);
+
+    // Display menu
+    for (let idx = 0; idx < items.length; idx++) {
+      writeStdout(`${idx + 1}) ${items[idx]}\r\n`);
+    }
+
+    // Read selection from stdin (__PIPE_STDIN or REPLY)
+    const ps3 = this.env['PS3'] || '#? ';
+    const hasPipeStdin = '__PIPE_STDIN' in this.env;
+    let readInput = hasPipeStdin ? this.env['__PIPE_STDIN'] : '';
+
+    let iter = 0;
+    while (iter++ < 100) {
+      // Get one line of input
+      const firstNewline = readInput.indexOf('\n');
+      let choice: string;
+      if (firstNewline >= 0) {
+        choice = readInput.slice(0, firstNewline).trim();
+        readInput = readInput.slice(firstNewline + 1);
+        if (hasPipeStdin) this.env['__PIPE_STDIN'] = readInput;
+      } else if (readInput.trim()) {
+        choice = readInput.trim();
+        readInput = '';
+        if (hasPipeStdin) delete this.env['__PIPE_STDIN'];
+      } else {
+        break; // no more input
+      }
+
+      this.env['REPLY'] = choice;
+      const num = parseInt(choice, 10);
+      if (num >= 1 && num <= items.length) {
+        this.env[varName] = items[num - 1];
+      } else {
+        this.env[varName] = '';
+      }
+
+      try {
+        if (parsed.body.trim()) await this.execute(parsed.body, writeStdout, writeStderr);
+      } catch (e) {
+        if (e instanceof BreakSignal) { if (e.levels > 1) throw new BreakSignal(e.levels - 1); break; }
+        if (e instanceof ContinueSignal) { if (e.levels > 1) throw new ContinueSignal(e.levels - 1); continue; }
+        throw e;
+      }
+
+      // In non-interactive (piped) mode, process one selection then stop
+      if (!hasPipeStdin) break;
+    }
+
+    return 0;
+  }
+
+  private async execCase(
+    input: string, writeStdout: (s: string) => void, writeStderr: (s: string) => void
+  ): Promise<number> {
+    // Normalize newlines to semicolons (preserve ;; clause separators)
+    const joined = input.replace(/\r?\n/g, '; ');
+
+    // Parse: case WORD in ... esac
+    const caseMatch = joined.match(/^case\s+(.+?)\s+in\b/);
+    if (!caseMatch) { writeStderr('case: syntax error\r\n'); return 1; }
+
+    const rawWord = caseMatch[1].trim();
+    const word = restoreExpansion(this.expandVars(rawWord).replace(/^["']|["']$/g, ''));
+
+    // Get the body between 'in' and 'esac'
+    const inPos = joined.indexOf(' in', caseMatch.index! + 4) + 3;
+    const tokens = this.shellTokenScan(joined);
+    const esacTok = tokens.find(t => t.word === 'esac');
+    const body = joined.slice(inPos, esacTok ? esacTok.pos : joined.length).trim();
+
+    // Split body into clauses, tracking separator type (;;, ;&, ;;&)
+    const clauseParts: { text: string; separator: string }[] = [];
+    let remaining = body;
+    while (remaining) {
+      // Find next separator: ;;&, ;&, or ;;
+      const sepMatch = remaining.match(/(;;&|;&|;;)/);
+      if (sepMatch) {
+        clauseParts.push({ text: remaining.slice(0, sepMatch.index!).trim(), separator: sepMatch[1] });
+        remaining = remaining.slice(sepMatch.index! + sepMatch[1].length).trim();
+      } else {
+        if (remaining.trim()) clauseParts.push({ text: remaining.trim(), separator: ';;' });
+        break;
+      }
+    }
+
+    let fallthrough = false;
+    for (let ci = 0; ci < clauseParts.length; ci++) {
+      const clause = clauseParts[ci].text;
+      if (!clause) continue;
+      // Parse: pattern[|pattern]) commands — extglob-aware: don't split on ) inside ?()/*()/etc.
+      let clausePatterns = '';
+      let clauseCommands = '';
+      let parenDepth = 0;
+      let foundClauseSplit = false;
+      for (let ci2 = 0; ci2 < clause.length; ci2++) {
+        const c = clause[ci2];
+        if (this.shoptopts.has('extglob') && '?*+@!'.includes(c) && clause[ci2 + 1] === '(') {
+          parenDepth++;
+          clausePatterns += c + '(';
+          ci2++; // skip the '(' — handled as unit with prefix
+          continue;
+        }
+        if (parenDepth > 0 && c === '(') { parenDepth++; clausePatterns += c; continue; }
+        if (parenDepth > 0 && c === ')') { parenDepth--; clausePatterns += c; continue; }
+        if (c === ')' && parenDepth === 0) {
+          clauseCommands = clause.slice(ci2 + 1);
+          foundClauseSplit = true;
+          break;
+        }
+        clausePatterns += c;
+      }
+      if (!foundClauseSplit) continue;
+      // Split patterns on top-level | (not inside extglob parens)
+      const patterns: string[] = [];
+      let patBuf = '';
+      let patParenDepth = 0;
+      for (let pi = 0; pi < clausePatterns.length; pi++) {
+        const pc = clausePatterns[pi];
+        if (this.shoptopts.has('extglob') && '?*+@!'.includes(pc) && clausePatterns[pi + 1] === '(') {
+          patParenDepth++;
+          patBuf += pc + '(';
+          pi++; // skip the '(' — handled as unit with prefix
+          continue;
+        }
+        if (patParenDepth > 0 && pc === '(') { patParenDepth++; patBuf += pc; continue; }
+        if (patParenDepth > 0 && pc === ')') { patParenDepth--; patBuf += pc; continue; }
+        if (pc === '|' && patParenDepth === 0) {
+          patterns.push(patBuf.trim().replace(/^\(/, ''));
+          patBuf = '';
+          continue;
+        }
+        patBuf += pc;
+      }
+      patterns.push(patBuf.trim().replace(/^\(/, ''));
+      const commands = clauseCommands.trim().replace(/^;\s*/, '').replace(/;\s*$/, '');
+
+      let matched = fallthrough;
+      if (!matched) {
+        for (const p of patterns) {
+          if (p === '*') { matched = true; break; }
+          if (word === p) { matched = true; break; }
+          const re = new RegExp('^' + this.globToRegex(p) + '$');
+          if (re.test(word)) { matched = true; break; }
+        }
+      }
+      if (matched) {
+        let exitCode = 0;
+        if (commands) exitCode = await this.execute(commands, writeStdout, writeStderr);
+        const sep = clauseParts[ci].separator;
+        if (sep === ';&') { fallthrough = true; continue; } // fallthrough: execute next body without checking
+        if (sep === ';;&') { fallthrough = false; continue; } // continue checking remaining patterns
+        return exitCode; // ;; — done
+      }
+      fallthrough = false;
+    }
+    return 0;
+  }
+
+  // ─── PATH EXECUTION ─────────────────────────────────────────────────────────
+
+  /**
+   * Search PATH directories for an executable file.
+   * Also checks node_modules/.bin relative to cwd.
+   */
+  async findExecutableInPath(name: string): Promise<string | null> {
+    // If name contains '/', treat it as a path
+    if (name.includes('/')) {
+      const resolved = this.fs.resolvePath(name, this.cwd);
+      try {
+        const stat = await this.fs.stat(resolved);
+        if (stat.type === 'file') return resolved;
+      } catch {
+        return null;
+      }
+      return null;
+    }
+
+    // Build search path: node_modules/.bin first, then PATH
+    const pathDirs: string[] = [];
+
+    // Add node_modules/.bin from cwd (most specific first)
+    let dir = this.cwd;
+    while (dir !== '/') {
+      pathDirs.push(`${dir}/node_modules/.bin`);
+      const parent = dir.substring(0, dir.lastIndexOf('/')) || '/';
+      if (parent === dir) break;
+      dir = parent;
+    }
+    pathDirs.push('/node_modules/.bin');
+
+    // Add PATH directories
+    const envPath = this.env['PATH'] || '';
+    if (envPath) {
+      pathDirs.push(...envPath.split(':').filter(Boolean));
+    }
+
+    // Search each directory (also check for .wasm extension)
+    for (const pathDir of pathDirs) {
+      for (const suffix of ['', '.wasm']) {
+        const candidate = `${pathDir}/${name}${suffix}`;
+        try {
+          const stat = await this.fs.stat(candidate);
+          if (stat.type === 'file' || stat.type === 'symlink') {
+            return candidate;
+          }
+        } catch {
+          // Not found, continue
+        }
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Execute a script file, following symlinks and handling shebangs.
+   */
+  private async executeScript(
+    filePath: string,
+    args: string[],
+    ctx: CommandContext,
+    writeStdout: (s: string) => void,
+    writeStderr: (s: string) => void,
+  ): Promise<number> {
+    // Resolve symlinks
+    let resolvedPath = filePath;
+    try {
+      const stat = await this.fs.stat(filePath);
+      if (stat.type === 'symlink') {
+        const linkTarget = await this.fs.readlink(filePath);
+        // Resolve relative symlink targets
+        if (!linkTarget.startsWith('/')) {
+          const linkDir = filePath.substring(0, filePath.lastIndexOf('/')) || '/';
+          resolvedPath = this.fs.resolvePath(linkTarget, linkDir);
+        } else {
+          resolvedPath = linkTarget;
+        }
+      }
+    } catch (e: any) {
+      writeStderr(`kuber: ${filePath}: ${e.message}\r\n`);
+      return 1;
+    }
+
+    // Read script content
+    let content: string;
+    try {
+      content = await this.fs.readFile(resolvedPath, 'utf8') as string;
+    } catch (e: any) {
+      writeStderr(`kuber: ${resolvedPath}: ${e.message}\r\n`);
+      return 1;
+    }
+
+    // Check if this is a WASM binary — run through WASI runtime
+    if (content.charCodeAt(0) === 0x00 && content.charCodeAt(1) === 0x61 &&
+        content.charCodeAt(2) === 0x73 && content.charCodeAt(3) === 0x6d) {
+      return this.executeWasmBinary(resolvedPath, args, ctx, writeStdout, writeStderr);
+    }
+
+    // Check for #!wasi-pkg stub — load from package cache
+    if (content.startsWith('#!wasi-pkg ')) {
+      const pkgName = content.split('\n')[0].substring('#!wasi-pkg '.length).trim();
+      try {
+        const { WasiRT } = await loadWasiRuntime();
+        const wasmModule = await getCompiledModule(pkgName, (msg) => {
+          writeStderr(`  ${msg}\r\n`);
+        });
+        const config = {
+          fs: this.fs,
+          cwd: this.cwd,
+          args: [pkgName, ...args],
+          env: { ...this.env },
+          stdin: ctx.stdin || '',
+          onStdout: (text: string) => { ctx.stdout += text; },
+          onStderr: (text: string) => { ctx.stderr += text; },
+          preopens: { '/': '/', '.': this.cwd },
+        };
+        const wasi = new WasiRT(config);
+        await wasi.preloadTree(this.cwd, 3, 100);
+        return await wasi.run(wasmModule);
+      } catch (e: any) {
+        const { WasiExit } = await loadWasiRuntime();
+        if (e instanceof WasiExit) return e.code;
+        writeStderr(`kuber: ${pkgName}: ${e.message}\r\n`);
+        return 1;
+      }
+    }
+
+    // Check for #!x86-pkg stub — load from x86 ELF package cache
+    if (content.startsWith('#!x86-pkg ')) {
+      const parts = content.split('\n')[0].substring('#!x86-pkg '.length).trim().split(/\s+/);
+      const pkgName = parts[0];
+      const appletName = parts[1]; // undefined if not a multi-call binary
+      try {
+        const { getX86Binary } = await import('./x86-packages');
+        const elfData = await getX86Binary(pkgName, (msg) => {
+          writeStderr(`  ${msg}\r\n`);
+        });
+        const { executeElfFromBytes } = await import('./x86/runtime');
+        const argv0 = appletName || pkgName;
+        return executeElfFromBytes(elfData, argv0, args, {
+          fs: this.fs, cwd: this.cwd, args, env: this.env,
+          stdin: ctx.stdin || '', writeStdout: writeStdout, writeStderr: writeStderr,
+        });
+      } catch (e: any) {
+        writeStderr(`kuber: ${pkgName}: ${e.message}\r\n`);
+        return 1;
+      }
+    }
+
+    // Detect ELF binaries → run in x86-64 emulator
+    if (content.charCodeAt(0) === 0x7f && content.charCodeAt(1) === 0x45 /* E */ &&
+        content.charCodeAt(2) === 0x4c /* L */ && content.charCodeAt(3) === 0x46 /* F */) {
+      const { executeElf } = await import('./x86/runtime');
+      return executeElf(resolvedPath, args, {
+        fs: this.fs, cwd: this.cwd, args, env: this.env,
+        stdin: '', writeStdout: writeStdout, writeStderr: writeStderr,
+      });
+    }
+
+    // Reject other binary files (Mach-O, etc.) that can't be interpreted
+    if (content.charCodeAt(0) === 0x7f || content.includes('\0')) {
+      writeStderr(`kuber: ${resolvedPath}: cannot execute binary file\n`);
+      return 126;
+    }
+
+    // Check for shebang
+    const firstLine = content.split('\n')[0];
+    if (firstLine.startsWith('#!')) {
+      const shebang = firstLine.substring(2).trim();
+      const [interpreter, ...interpArgs] = shebang.split(/\s+/);
+
+      // Handle common interpreters
+      if (interpreter === '/usr/bin/env' || interpreter === '/bin/env') {
+        // env node script.js -> node script.js
+        const realInterp = interpArgs[0];
+        if (realInterp === 'node' || realInterp === 'nodejs') {
+          return this.executeNodeScript(resolvedPath, content, args, ctx, writeStdout, writeStderr);
+        } else if (realInterp === 'sh' || realInterp === 'bash') {
+          return this.executeShellScript(content, args, ctx, writeStdout, writeStderr);
+        }
+        // Unknown interpreter via env
+        writeStderr(`kuber: cannot execute ${realInterp} scripts\r\n`);
+        return 126;
+      } else if (interpreter.endsWith('/node') || interpreter.endsWith('/nodejs')) {
+        return this.executeNodeScript(resolvedPath, content, args, ctx, writeStdout, writeStderr);
+      } else if (interpreter.endsWith('/sh') || interpreter.endsWith('/bash')) {
+        return this.executeShellScript(content, args, ctx, writeStdout, writeStderr);
+      }
+
+      // Unknown shebang interpreter
+      writeStderr(`kuber: cannot execute ${interpreter} scripts\r\n`);
+      return 126;
+    }
+
+    // No shebang - try to detect file type
+    // Check if content is just a path to another file (npm bin stubs)
+    const trimmedContent = content.trim();
+    if (!trimmedContent.includes('\n') && !trimmedContent.includes(' ') &&
+        (trimmedContent.endsWith('.js') || trimmedContent.endsWith('.mjs') || trimmedContent.endsWith('.ts'))) {
+      try {
+        const targetContent = await this.fs.readFile(trimmedContent, 'utf8') as string;
+        return this.executeNodeScript(trimmedContent, targetContent, args, ctx, writeStdout, writeStderr);
+      } catch (e: any) {
+        // Target doesn't exist, fall through
+      }
+    }
+
+    // If it looks like JavaScript, run with node
+    if (resolvedPath.endsWith('.js') || resolvedPath.endsWith('.mjs') ||
+        content.trimStart().startsWith('const ') ||
+        content.trimStart().startsWith('import ') ||
+        content.trimStart().startsWith('var ') ||
+        content.trimStart().startsWith('let ')) {
+      return this.executeNodeScript(resolvedPath, content, args, ctx, writeStdout, writeStderr);
+    }
+
+    // Default to shell script
+    return this.executeShellScript(content, args, ctx, writeStdout, writeStderr);
+  }
+
+  /**
+   * Write #!wasi-pkg stubs to /usr/local/bin for a package and its aliases.
+   */
+  private async writeWasiPkgStubs(pkgName: string, aliases?: string[]): Promise<void> {
+    try {
+      for (const dir of ['/usr', '/usr/local', '/usr/local/bin']) {
+        try { await this.fs.stat(dir); } catch { await this.fs.mkdir(dir); }
+      }
+      const stubContent = `#!wasi-pkg ${pkgName}\n`;
+      const names = [pkgName, ...(aliases || [])];
+      for (const name of names) {
+        await this.fs.writeFile(`/usr/local/bin/${name}`, stubContent);
+      }
+    } catch {
+      // Non-fatal — auto-install still works without stubs
+    }
+  }
+
+  /**
+   * Execute a WASM+WASI binary through the WasiRT.
+   */
+  private async executeWasmBinary(
+    filePath: string,
+    args: string[],
+    ctx: CommandContext,
+    writeStdout: (s: string) => void,
+    writeStderr: (s: string) => void,
+  ): Promise<number> {
+    try {
+      const { WasiRT } = await loadWasiRuntime();
+      const data = await this.fs.readFile(filePath) as Uint8Array;
+      const wasmBytes = new Uint8Array(data).buffer;
+      const wasmModule = await WebAssembly.compile(wasmBytes);
+
+      const programName = filePath.split('/').pop() || filePath;
+      const config = {
+        fs: this.fs,
+        cwd: this.cwd,
+        args: [programName, ...args],
+        env: { ...this.env },
+        stdin: ctx.stdin || '',
+        onStdout: (text: string) => { ctx.stdout += text; },
+        onStderr: (text: string) => { ctx.stderr += text; },
+        preopens: { '/': '/', '.': this.cwd },
+      };
+
+      const wasi = new WasiRT(config);
+      await wasi.preloadTree(this.cwd, 3, 100);
+      return await wasi.run(wasmModule);
+    } catch (e: any) {
+      const { WasiExit } = await loadWasiRuntime();
+      if (e instanceof WasiExit) {
+        return e.code;
+      }
+      writeStderr(`kuber: ${filePath}: ${e.message}\n`);
+      return 1;
+    }
+  }
+
+  /**
+   * Execute content as a Node.js script using the 'node' command.
+   */
+  private async executeNodeScript(
+    filePath: string,
+    content: string,
+    args: string[],
+    ctx: CommandContext,
+    writeStdout: (s: string) => void,
+    writeStderr: (s: string) => void,
+  ): Promise<number> {
+    // Use the existing 'node' command with the script path
+    const nodeCmd = this.commands.get('node');
+    if (!nodeCmd) {
+      writeStderr('kuber: node command not available\r\n');
+      return 127;
+    }
+
+    // Run bin symlinks (e.g. /usr/local/bin/claude) under their real path so
+    // __dirname, relative requires, and per-package runtime tweaks see the package.
+    try { filePath = await this.fs.realpath(filePath); } catch { /* keep as given */ }
+
+    const nodeCtx: CommandContext = {
+      args: [filePath, ...args],
+      fs: ctx.fs,
+      cwd: ctx.cwd,
+      env: ctx.env,
+      stdin: ctx.stdin,
+      stdout: '',
+      stderr: '',
+      shell: ctx.shell,
+      terminal: ctx.terminal,
+    };
+
+    const exitCode = await nodeCmd.exec(nodeCtx);
+    if (nodeCtx.stdout) writeStdout(nodeCtx.stdout.replace(/\n/g, '\r\n'));
+    if (nodeCtx.stderr) writeStderr(nodeCtx.stderr.replace(/\n/g, '\r\n'));
+    return exitCode;
+  }
+
+  /**
+   * Execute content as a shell script.
+   */
+  async executeShellScript(
+    content: string,
+    args: string[],
+    ctx: CommandContext,
+    writeStdout: (s: string) => void,
+    writeStderr: (s: string) => void,
+  ): Promise<number> {
+    // Set positional parameters
+    const savedParams: Record<string, string | undefined> = {};
+    for (let i = 0; i <= args.length; i++) {
+      savedParams[String(i)] = this.env[String(i)];
+    }
+    savedParams['#'] = this.env['#'];
+    savedParams['@'] = this.env['@'];
+
+    for (let i = 0; i < args.length; i++) {
+      this.env[String(i + 1)] = args[i];
+    }
+    this.env['#'] = String(args.length);
+    this.env['@'] = args.join(' ');
+
+    // Execute script with multi-line compound statement accumulation
+    const lines = content.split('\n');
+    let exitCode = 0;
+    let buffer = '';
+    let depth = 0; // track nesting: for/while/until/if/case increment, done/fi/esac decrement
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+
+      // Count opening/closing keywords (quote-aware)
+      const keywords = this.shellTokenScan(trimmed);
+      for (const kw of keywords) {
+        if (['for', 'while', 'until', 'select', 'if', 'case'].includes(kw.word)) depth++;
+        if (['done', 'fi', 'esac'].includes(kw.word)) depth--;
+      }
+
+      if (buffer) {
+        buffer += '; ' + trimmed;
+      } else {
+        buffer = trimmed;
+      }
+
+      // If depth is 0, we have a complete statement — execute it
+      if (depth <= 0) {
+        depth = 0;
+        exitCode = await this.execute(buffer, writeStdout, writeStderr, false, ctx.terminal, true);
+        buffer = '';
+      }
+    }
+
+    // Execute any remaining buffer
+    if (buffer.trim()) {
+      exitCode = await this.execute(buffer, writeStdout, writeStderr, false, ctx.terminal, true);
+    }
+
+    // Fire EXIT trap at end of script
+    if (this.traps.has('EXIT')) {
+      const exitCmd = this.traps.get('EXIT')!;
+      this.traps.delete('EXIT'); // prevent re-entry
+      await this.execute(exitCmd, writeStdout, writeStderr, false, ctx.terminal, true);
+    }
+
+    // Restore positional parameters
+    for (const key of Object.keys(savedParams)) {
+      if (savedParams[key] === undefined) {
+        delete this.env[key];
+      } else {
+        this.env[key] = savedParams[key]!;
+      }
+    }
+
+    return exitCode;
+  }
+
+  /** Format a completion spec for `complete -p` output */
+  private formatCompleteSpec(cmd: string, spec: CompletionSpec): string {
+    let parts = ['complete'];
+    if (spec.words) parts.push(`-W '${spec.words.join(' ')}'`);
+    if (spec.funcName) parts.push(`-F ${spec.funcName}`);
+    if (spec.action) parts.push(`-A ${spec.action}`);
+    if (spec.prefix) parts.push(`-P '${spec.prefix}'`);
+    if (spec.suffix) parts.push(`-S '${spec.suffix}'`);
+    parts.push(cmd);
+    return parts.join(' ');
+  }
+
+  /** Resolve fc history reference: number (1-based abs or negative relative) or string prefix */
+  private fcResolveRef(ref: string, hist: string[]): number {
+    const num = parseInt(ref, 10);
+    if (!isNaN(num)) {
+      return num > 0 ? num - 1 : num; // 1-based → 0-based for positive; negative stays as-is
+    }
+    // String prefix search — find most recent matching entry
+    for (let i = hist.length - 1; i >= 0; i--) {
+      if (hist[i].startsWith(ref)) return i;
+    }
+    return hist.length - 1;
+  }
+}
+
+/**
+ * Split a command on pipes that are outside quotes, $( ), ( ), { }, and compound
+ * commands (for/while/until/select … done, if … fi, case … esac), so the pipe
+ * after `done` or a subshell is found but pipes inside the body are not.
+ */
+export function splitTopLevelPipes(cmd: string): string[] {
+  const parts: string[] = [];
+  let current = '';
+  let paren = 0, brace = 0;
+  const blocks: string[] = []; // expected closers: done / fi / esac
+  let inSingle = false, inDouble = false;
+  let cmdPos = true; // at a position where a command (and so a keyword) can start
+  let i = 0;
+  const OPEN: Record<string, string> = { for: 'done', while: 'done', until: 'done', select: 'done', if: 'fi', case: 'esac' };
+  while (i < cmd.length) {
+    const ch = cmd[i];
+    if (inSingle) { current += ch; if (ch === "'") inSingle = false; i++; continue; }
+    if (ch === '\\') { current += ch + (cmd[i + 1] ?? ''); i += 2; cmdPos = false; continue; }
+    if (inDouble) { current += ch; if (ch === '"') inDouble = false; i++; continue; }
+    if (ch === "'") { inSingle = true; current += ch; i++; cmdPos = false; continue; }
+    if (ch === '"') { inDouble = true; current += ch; i++; cmdPos = false; continue; }
+    if (ch === '(') { paren++; current += ch; i++; cmdPos = true; continue; }
+    if (ch === ')') { if (paren > 0) paren--; current += ch; i++; cmdPos = false; continue; }
+    if (ch === '|' && cmd[i + 1] === '|') { current += '||'; i += 2; cmdPos = true; continue; }
+    if (ch === '|' && cmd[i - 1] !== '>') {
+      if (paren === 0 && brace === 0 && blocks.length === 0) { parts.push(current); current = ''; }
+      else current += ch;
+      i++; cmdPos = true; continue;
+    }
+    if (ch === ';' || ch === '&' || ch === '\n') { current += ch; i++; cmdPos = true; continue; }
+    if (/\s/.test(ch)) { current += ch; i++; continue; }
+    // A word
+    let j = i;
+    while (j < cmd.length && !/[\s;&|()'"\\]/.test(cmd[j])) j++;
+    const word = cmd.slice(i, j) || ch;
+    if (j === i) j = i + 1;
+    if (paren === 0) {
+      if (cmdPos && OPEN[word]) blocks.push(OPEN[word]);
+      else if (cmdPos && blocks.length && word === blocks[blocks.length - 1]) blocks.pop();
+      else if (cmdPos && word === '{') brace++;
+      else if (cmdPos && word === '}' && brace > 0) brace--;
+    }
+    cmdPos = ['do', 'then', 'else', 'elif', '{', '!', 'if', 'while', 'until', 'time'].includes(word);
+    current += cmd.slice(i, j);
+    i = j;
+  }
+  parts.push(current);
+  return parts.map((p) => p.trim()).filter((p, idx, arr) => p || arr.length === 1);
+}
+
+/**
+ * printf formatting shared by the `printf` command and the shell's `printf -v`.
+ * Like bash, the format is reused until every argument is consumed.
+ */
+export function formatPrintf(fmt: string, fmtArgs: string[]): string {
+  let out = '';
+  let argIdx = 0;
+  do {
+    const startIdx = argIdx;
+    const r = formatPrintfOnce(fmt, fmtArgs, argIdx);
+    out += r.result;
+    argIdx = r.argIdx;
+    if (argIdx === startIdx) break; // format consumes no arguments
+  } while (argIdx < fmtArgs.length);
+  return out;
+}
+
+function formatPrintfOnce(fmt: string, fmtArgs: string[], argIdx: number): { result: string; argIdx: number } {
+  let result = '';
+  let fi = 0;
+  while (fi < fmt.length) {
+    if (fmt[fi] === '\\') {
+      // Escape sequences
+      fi++;
+      if (fi >= fmt.length) { result += '\\'; break; }
+      switch (fmt[fi]) {
+        case 'n': result += '\n'; break;
+        case 't': result += '\t'; break;
+        case 'r': result += '\r'; break;
+        case '\\': result += '\\'; break;
+        case '"': result += '"'; break;
+        case "'": result += "'"; break;
+        case '0': {
+          // Octal
+          let oct = '';
+          fi++;
+          while (fi < fmt.length && /[0-7]/.test(fmt[fi]) && oct.length < 3) { oct += fmt[fi]; fi++; }
+          result += String.fromCharCode(parseInt(oct || '0', 8));
+          fi--;
+          break;
+        }
+        default: result += '\\' + fmt[fi];
+      }
+      fi++;
+      continue;
+    }
+    if (fmt[fi] === '%') {
+      fi++;
+      if (fi >= fmt.length) { result += '%'; break; }
+      if (fmt[fi] === '%') { result += '%'; fi++; continue; }
+      // %(fmt)T — date/time formatting
+      if (fmt[fi] === '(') {
+        const closeP = fmt.indexOf(')T', fi);
+        if (closeP > fi) {
+          const dateFmt = fmt.slice(fi + 1, closeP);
+          const ts = argIdx < fmtArgs.length ? parseInt(fmtArgs[argIdx++]) * 1000 : Date.now();
+          const d = new Date(ts === -1000 ? Date.now() : ts);
+          let dateResult = dateFmt;
+          dateResult = dateResult.replace(/%Y/g, String(d.getFullYear()));
+          dateResult = dateResult.replace(/%m/g, String(d.getMonth() + 1).padStart(2, '0'));
+          dateResult = dateResult.replace(/%d/g, String(d.getDate()).padStart(2, '0'));
+          dateResult = dateResult.replace(/%H/g, String(d.getHours()).padStart(2, '0'));
+          dateResult = dateResult.replace(/%M/g, String(d.getMinutes()).padStart(2, '0'));
+          dateResult = dateResult.replace(/%S/g, String(d.getSeconds()).padStart(2, '0'));
+          result += dateResult;
+          fi = closeP + 2;
+          continue;
+        }
+      }
+      // Parse flags, width, precision
+      let flags = '';
+      while (fi < fmt.length && '-+ 0#'.includes(fmt[fi])) { flags += fmt[fi]; fi++; }
+      let width = '';
+      while (fi < fmt.length && /\d/.test(fmt[fi])) { width += fmt[fi]; fi++; }
+      let precision = '';
+      if (fi < fmt.length && fmt[fi] === '.') {
+        fi++;
+        while (fi < fmt.length && /\d/.test(fmt[fi])) { precision += fmt[fi]; fi++; }
+      }
+      const spec = fi < fmt.length ? fmt[fi] : '';
+      fi++;
+      const arg = argIdx < fmtArgs.length ? fmtArgs[argIdx++] : '';
+      let formatted = '';
+      switch (spec) {
+        case 's': formatted = arg; break;
+        case 'b': {
+          // %b: interpret escape sequences in argument
+          formatted = arg.replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\r/g, '\r')
+            .replace(/\\\\/g, '\\').replace(/\\a/g, '\x07').replace(/\\b/g, '\b')
+            .replace(/\\e/g, '\x1b').replace(/\\f/g, '\f').replace(/\\v/g, '\v');
+          break;
+        }
+        case 'd': case 'i': formatted = String(parseInt(arg) || 0); break;
+        case 'f': {
+          const num = parseFloat(arg) || 0;
+          formatted = precision ? num.toFixed(parseInt(precision)) : num.toFixed(6);
+          break;
+        }
+        case 'x': formatted = (parseInt(arg) || 0).toString(16); break;
+        case 'X': formatted = (parseInt(arg) || 0).toString(16).toUpperCase(); break;
+        case 'o': formatted = (parseInt(arg) || 0).toString(8); break;
+        case 'c': formatted = arg ? arg[0] : ''; break;
+        default: formatted = '%' + spec;
+      }
+      // Apply width
+      if (width) {
+        const w = parseInt(width);
+        if (flags.includes('-')) formatted = formatted.padEnd(w);
+        else if (flags.includes('0') && /[dioxXf]/.test(spec)) formatted = formatted.padStart(w, '0');
+        else formatted = formatted.padStart(w);
+      }
+      result += formatted;
+      continue;
+    }
+    result += fmt[fi];
+    fi++;
+  }
+  return { result, argIdx };
+}
+
+export interface CompoundRedirect { op: '<' | '>' | '>>' | '&>' | '2>' | '2>>' | '2>&1'; target: string }
+
+/**
+ * Split redirections off the end of a compound command:
+ * `while read l; do …; done < in.txt > out.txt` → the loop, plus [<in.txt, >out.txt].
+ */
+export function splitCompoundRedirects(cmd: string): { compound: string; redirects: CompoundRedirect[] } {
+  const end = compoundEnd(cmd);
+  if (end < 0 || end >= cmd.length) return { compound: cmd, redirects: [] };
+  const suffix = cmd.slice(end);
+  const redirects: CompoundRedirect[] = [];
+  const re = /\s*(2>&1|&>|2>>|2>|>>|>|<)\s*('[^']*'|"[^"]*"|[^\s<>]+)?/y;
+  let pos = 0;
+  while (pos < suffix.length) {
+    if (!suffix.slice(pos).trim()) break;
+    re.lastIndex = pos;
+    const m = re.exec(suffix);
+    if (!m) return { compound: cmd, redirects: [] }; // not just redirections: leave it alone
+    const op = m[1] as CompoundRedirect['op'];
+    let target = m[2] ?? '';
+    if (op !== '2>&1' && !target) return { compound: cmd, redirects: [] };
+    if (/^['"]/.test(target)) target = target.slice(1, -1);
+    redirects.push({ op, target });
+    pos = re.lastIndex;
+  }
+  return { compound: cmd.slice(0, end).trim(), redirects };
+}
+
+/**
+ * `y=$x` is not word-split in bash, but this shell expands into the command text
+ * before tokenizing. Double-quote simple unquoted assignment values that expand
+ * something (`y=$x`, `export P=$HOME/bin:$PATH`), for leading assignments and
+ * declaration builtins; anything with quotes, parens, or spaces outside ${…} is left alone.
+ */
+export function quoteAssignmentValues(cmd: string): string {
+  const lead = cmd.match(/^\s*(?:(?:local|export|declare|typeset|readonly)(?:\s+-\w+)*\s+)?/)![0];
+  let out = lead;
+  let pos = lead.length;
+  const re = /([A-Za-z_][A-Za-z0-9_]*\+?=)((?:\$\{[^}'"`]*\}|[^\s'"\\()<>|;&`{}])*)(\s+|$)/y;
+  for (;;) {
+    re.lastIndex = pos;
+    const m = re.exec(cmd);
+    if (!m || m[0] === '') break;
+    let value = m[2];
+    if (value.includes('$')) value = `"${value}"`;
+    out += m[1] + value + m[3];
+    pos = re.lastIndex;
+    if (!m[3]) break;
+  }
+  return out + cmd.slice(pos);
+}
+
+/** `{ list; }`, possibly followed by redirections */
+function isBraceGroup(cmd: string): boolean {
+  return /^\{\s/.test(cmd) && compoundEnd(cmd) > 0;
+}
+
+/** Index just past the keyword that closes the compound command starting cmd, or -1. */
+function compoundEnd(cmd: string): number {
+  const OPEN: Record<string, string> = { for: 'done', while: 'done', until: 'done', select: 'done', if: 'fi', case: 'esac' };
+  const blocks: string[] = [];
+  let paren = 0, inSingle = false, inDouble = false, cmdPos = true;
+  let i = 0;
+  while (i < cmd.length) {
+    const ch = cmd[i];
+    if (inSingle) { if (ch === "'") inSingle = false; i++; continue; }
+    if (ch === '\\') { i += 2; cmdPos = false; continue; }
+    if (inDouble) { if (ch === '"') inDouble = false; i++; continue; }
+    if (ch === "'") { inSingle = true; i++; cmdPos = false; continue; }
+    if (ch === '"') { inDouble = true; i++; cmdPos = false; continue; }
+    if (ch === '(') { paren++; i++; cmdPos = true; continue; }
+    if (ch === ')') { if (paren > 0) paren--; i++; cmdPos = false; continue; }
+    if (ch === ';' || ch === '&' || ch === '|' || ch === '\n') { i++; cmdPos = true; continue; }
+    if (/\s/.test(ch)) { i++; continue; }
+    let j = i;
+    while (j < cmd.length && !/[\s;&|()'"\\]/.test(cmd[j])) j++;
+    if (j === i) j = i + 1;
+    const word = cmd.slice(i, j);
+    if (paren === 0 && cmdPos) {
+      if (OPEN[word]) blocks.push(OPEN[word]);
+      else if (word === '{') blocks.push('}');
+      else if (blocks.length && word === blocks[blocks.length - 1]) {
+        blocks.pop();
+        if (!blocks.length) return j;
+      }
+    }
+    cmdPos = ['do', 'then', 'else', 'elif', '{', '!', 'if', 'while', 'until', 'time'].includes(word);
+    i = j;
+  }
+  return -1;
+}
