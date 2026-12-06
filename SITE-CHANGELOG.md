@@ -5,6 +5,8 @@ Newest entries first.
 
 ## 2026-12-06
 
+- The resume command now opens https://resume.kuber.studio/ in a new tab like the blog, instead of embedding the PDF in the terminal.
+
 - Added an "archive" section at the bottom of the projects view: same card look, greyed out until hover. Archived: Litmus, ClawX, ThisWebsiteIsNotOnline, Engram, Sweeta, ORCUS, AsianMOM, Strongy. Removed the [WIP] tag from Strongy.
 - Reordered the bottom of the projects list: I Didn't Set a Cookie, Silverilla, MEOW and Berghain Challenge Algorithms sit just above MiniLMs, What's in a LinkedIn Name?, NoGreeting and Scorpius.
 - Free Deep Research description now notes it is a legacy piece from the early reasoning and deep research days. Silverilla description notes it tested early 3D and Three.js model capabilities in the Gemini 2.5 Pro era.

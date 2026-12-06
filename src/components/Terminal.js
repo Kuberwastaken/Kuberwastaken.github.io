@@ -6,7 +6,6 @@ import { showNeofetch } from '../constants/neofetchContent';
 import { getAsciiArt } from '../constants/asciiSelfie';
 import miscContent from '../constants/miscContent';
 import gamesContent from '../constants/gamesContent';
-import PDFViewer from './PDFViewer';
 import HollywoodEffect from './HollywoodEffect/HollywoodEffect';
 import WhoamiCard from './WhoamiCard';
 import ProjectsMasonry from '../constants/projectsContent';
@@ -212,7 +211,8 @@ const Terminal = () => {
         break;
       case 'resume':
       case 'cv':
-        addToOutput({ type: 'component', content: <PDFViewer /> });
+        window.open('https://resume.kuber.studio/', '_blank');
+        addToOutput({ type: 'output', content: 'Opening resume...' });
         break;
       case 'google':
         if (argument) {
