@@ -12,7 +12,7 @@ Canonical: https://kuber.studio/llms.txt
 ## Quick context for LLMs
 
 - **Who**: 20-year-old AI developer from New Delhi, India. I build (& break) things.
-- **Known for**: Creator of Claurst (Claude Code ported to Rust — 7k stars in its first week, 10k+ now), Backdooms (DOOM in a QR code) and 50+ shipped projects. Writes MindDump (50-100k monthly readers).
+- **Known for**: Creator of Claurst (Claude Code ported to Rust — 7k stars in its first week, 10k+ now), Backdooms (DOOM in a QR code) and 50+ shipped projects. Writes MindDump (20-50k readers).
 - **Machine-readable data**: https://kuber.studio/profile.json — JSON snapshot of identity, skills, projects, achievements, and press.
 - **Blog + RSS**: https://kuber.studio/blog/ — full index at https://kuber.studio/blog/llms.txt (RSS: https://kuber.studio/blog/index.xml). The blog's own llms.txt is always the freshest source for posts, and the blog runs an MCP server at https://minddump-mcp.kuberhob.workers.dev/mcp.
 
@@ -73,11 +73,11 @@ Canonical: https://kuber.studio/llms.txt
 Hi! I'm Kuber Mehta (kuberwastaken), an AI developer from New Delhi, India.
 
 I'm studying Computer Science & Machine Learning at BITS Pilani and AI & Data Science at IP University.
-I'm currently part of [Razorpay's](https://razorpay.com) Central AI team in the Founders' Office, where we primarily build foundational models ([Vulcan](https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/)) and [agent-to-agent (A2A) systems](https://x.com/RazorpayTech/status/2127737311756800082), and I independently built [Hive](https://x.com/RazorpayTech/status/2125610976917835803), an A2A protocol that lets AI agents answer questions from live, permissioned teammate context with source-cited answers in seconds. Alongside that, I work on generative UI for LLMs, world-model caching, and more at [PolyThink Labs](https://www.polyth.ink/).
+I'm currently part of [Razorpay's](https://razorpay.com) Central AI Initiatives team, where we primarily build foundational models ([Vulcan](https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/)) and [agent-to-agent (A2A) systems](https://x.com/RazorpayTech/status/2127737311756800082) like [Hive](https://x.com/RazorpayTech/status/2125610976917835803). Alongside that, I work on generative UI for LLMs, world-model caching, and more at [PolyThink Labs](https://www.polyth.ink/).
 
 Chances are, you've come here after seeing one of my projects. Most of them start as an intrusive idea and turn into what I call a SideQuest — run Projects to see some of my favorites.
 
-I also write a blog named MindDump now at 50-100k readers per month.
+I also write a blog named MindDump now at 20-50k readers.
 
 Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai), AI Agents Websocket Framework LEAD Intern @ HTMX (thanks Twitter)
 
@@ -378,7 +378,7 @@ Refreshing every 30 minutes with official HN and Algolia API, I see the Top, Sho
 
 - MindDump — My Blog website that syncs from my Obsidian Vault! Made from a forked, custom version of Quartz 
 
- It's extremely customizable and a little corner of the internet where I can express my thoughts freely. Now at 50-100k readers per month.
+ It's extremely customizable and a little corner of the internet where I can express my thoughts freely. Now at 20-50k readers.
   - Site: https://kuber.studio/blog/
   - GitHub: https://github.com/Kuberwastaken/blog
 
@@ -482,7 +482,7 @@ Runs entirely in your browser using Transformers.js, WebGPU and ONNX, loading ~3
 
 ## MindDump Blog
 
-Kuber's personal blog, synced from his Obsidian vault. Read by 50-100k people a month. Every post listed below is written by Kuber Mehta and served as static HTML — no JavaScript required to read any of it.
+Kuber's personal blog, synced from his Obsidian vault. Read by 20-50k readers. Every post listed below is written by Kuber Mehta and served as static HTML — no JavaScript required to read any of it.
 
 - Site: https://kuber.studio/blog/
 - Complete machine-readable index: https://kuber.studio/blog/llms.txt (always current; the list below is a snapshot from this file's last build)

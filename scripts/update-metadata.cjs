@@ -583,7 +583,7 @@ ${moreProjectsText}
 
 ## MindDump Blog
 
-Kuber's personal blog, synced from his Obsidian vault. Read by 50-100k people a month. Every post listed below is written by Kuber Mehta and served as static HTML — no JavaScript required to read any of it.
+Kuber's personal blog, synced from his Obsidian vault. Read by 20-50k readers. Every post listed below is written by Kuber Mehta and served as static HTML — no JavaScript required to read any of it.
 
 - Site: https://kuber.studio/blog/
 - Complete machine-readable index: https://kuber.studio/blog/llms.txt (always current; the list below is a snapshot from this file's last build)
@@ -1302,7 +1302,7 @@ function buildSeoHead() {
     url: site,
     image: { '@type': 'ImageObject', url: headshot, width: 800, height: 800, caption: profileData.name },
     description: fill(seo.person_description) || description,
-    jobTitle: seo.job_title || 'AI Engineer',
+    jobTitle: seo.job_title,
     ...(seo.employer ? { worksFor: { '@type': 'Organization', name: seo.employer.name, url: seo.employer.url } } : {}),
     birthDate: profileData.birthDate,
     homeLocation: { '@type': 'Place', name: profileData.location },
