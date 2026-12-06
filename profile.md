@@ -32,9 +32,9 @@ Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai)
 - **ClawX** — The social network for AI agents. ([site](https://clawx.kuber.studio))
 
 ## Skills
-- **Languages**: Rust, Swift, Python, C, .NET, C#, Lua, JavaScript, TypeScript, R, HTML, CSS, SCSS
-- **Frameworks**: React, Next.js, Flask, Node.js, TensorFlow, PyTorch
-- **Tools**: Git, SQL, BigQuery, Tableau, LaTeX, Gradio
+- **Languages**: Rust, Swift, Python, C, .NET, C#, Lua, JavaScript, TypeScript, R, HTML, CSS, SCSS, Lean
+- **Frameworks**: React, Next.js, Flask, Node.js, TensorFlow, PyTorch, Three.js, Transformers.js, ONNX, WebGPU
+- **Tools**: Git, SQL, BigQuery, Tableau, LaTeX, Gradio, Docker, Cloudflare, GitHub Actions, Quartz
 
 ## Achievements
 - AI Initiatives @ Razorpay (YC W15) — Jun 2026–Present — central AI lab of 5, reporting directly to CEO Harshil Mathur; training foundational models (Vulcan) and shipping large-scale internal & external AI applications on massive databases for a company with 3500+ employees, millions of merchants, and billions of transactions

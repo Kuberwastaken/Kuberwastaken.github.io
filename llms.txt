@@ -580,6 +580,7 @@ All posts, newest first within each section:
   - HTML: Web structure
   - CSS: Web styling
   - SCSS: Advanced CSS preprocessing
+  - Lean: Theorem proving; PRs to Google DeepMind's formal-conjectures
 
 ### Frameworks
   - React: Component-based UI library
@@ -588,6 +589,10 @@ All posts, newest first within each section:
   - Node.js: Server-side JavaScript runtime
   - TensorFlow: Deep learning framework
   - PyTorch: Machine learning framework
+  - Three.js: 3D in the browser; Silverilla
+  - Transformers.js: In-tab LLM inference; ORCUS
+  - ONNX: Model runtime for in-browser inference
+  - WebGPU: GPU compute in the browser
 
 ### Tools
   - Git: Version control system
@@ -596,6 +601,10 @@ All posts, newest first within each section:
   - Tableau: Data visualization
   - LaTeX: Document preparation
   - Gradio: Machine learning interfaces
+  - Docker: Containerized deploys
+  - Cloudflare: DNS and edge hosting
+  - GitHub Actions: CI/CD for sites and resume builds
+  - Quartz: Powers the MindDump blog
 
 ---
 

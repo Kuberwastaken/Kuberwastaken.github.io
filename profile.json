@@ -79,6 +79,10 @@
       {
         "name": "SCSS",
         "desc": "Advanced CSS preprocessing"
+      },
+      {
+        "name": "Lean",
+        "desc": "Theorem proving; PRs to Google DeepMind's formal-conjectures"
       }
     ],
     "Frameworks": [
@@ -105,6 +109,22 @@
       {
         "name": "PyTorch",
         "desc": "Machine learning framework"
+      },
+      {
+        "name": "Three.js",
+        "desc": "3D in the browser; Silverilla"
+      },
+      {
+        "name": "Transformers.js",
+        "desc": "In-tab LLM inference; ORCUS"
+      },
+      {
+        "name": "ONNX",
+        "desc": "Model runtime for in-browser inference"
+      },
+      {
+        "name": "WebGPU",
+        "desc": "GPU compute in the browser"
       }
     ],
     "Tools": [
@@ -131,6 +151,22 @@
       {
         "name": "Gradio",
         "desc": "Machine learning interfaces"
+      },
+      {
+        "name": "Docker",
+        "desc": "Containerized deploys"
+      },
+      {
+        "name": "Cloudflare",
+        "desc": "DNS and edge hosting"
+      },
+      {
+        "name": "GitHub Actions",
+        "desc": "CI/CD for sites and resume builds"
+      },
+      {
+        "name": "Quartz",
+        "desc": "Powers the MindDump blog"
       }
     ]
   },
