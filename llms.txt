@@ -422,9 +422,9 @@ This was testing the emerging ability of models to do 3D tasks in Three.js, back
   - Site: https://berghain.challenges.listenlabs.ai/
   - GitHub: https://github.com/Kuberwastaken/Berghain
 
-- MiniLMs — My ongoing study learning about AI Models architecturally and making fun little chatbots from it. 
+- MiniLMs — Learning how AI models work by building fun little chatbots from scratch.
 
- Currently finished development of SYNEVA - a <3kb Markov Chain type Chatbot inspired by ELIZA that is actually fun to talk to and can tell how many r's are in strawberry (makes for some amazing X replies) and passively working on 15ABELLA, a 15Kb tiny Neural Network chatbot.
+Built SYNEVA, a <3kb Markov chain chatbot inspired by ELIZA that can count the r's in strawberry. Now building 15ABELLA, a 15kb tiny neural network chatbot.
   - Site: https://minilms.kuber.studio/
   - GitHub: https://github.com/Kuberwastaken/MiniLMs
   - X: https://x.com/Kuberwastaken/status/1965035092600062268
@@ -440,9 +440,9 @@ They get a friendly explanation of why leading with context matters. I save 10 m
   - GitHub: https://github.com/kuberwastaken/nogreeting
   - LinkedIn: https://www.linkedin.com/feed/update/urn:li:activity:7388816819316260864/
 
-- Scorpius — Upload any static PDF and turn it into fun and immersive games to learn concepts and study. 
+- Scorpius — Upload any static PDF and turn it into fun, immersive games to learn and study.
 
-Powered by Gemini 3 Pro and further support for local LLMs for supporting education in low resource locations
+Powered by Gemini 3 Pro, with local LLM support for classrooms in low-resource locations.
   - Site: https://scorpius.kuber.studio/
   - GitHub: https://github.com/Kuberwastaken/scorpius
   - X: https://x.com/kuberwastaken/status/2002735334145090009/video/1
