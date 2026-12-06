@@ -4,10 +4,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  # Weekly rebuild: keeps generated metadata current (age from birthDate,
-  # blog index, sitemap dates) even in weeks with no pushes
+  # Rebuild on Kuber's birthday (00:30 IST, 9 Nov) so the age in the
+  # generated metadata ticks over even if nothing is pushed that day
   schedule:
-    - cron: '30 3 * * 1'
+    - cron: '0 19 8 11 *'
 
 permissions:
   contents: write
