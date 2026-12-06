@@ -106,6 +106,10 @@ const generateSkillsHTML = () => {
     min-width: 0;
   }
 
+  .skill-items {
+    align-self: stretch; /* wrap instead of max-content width */
+  }
+
   .skill-item::after {
     display: none; /* no tooltips on touch */
   }
