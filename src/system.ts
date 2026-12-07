@@ -86,6 +86,7 @@ import { setActiveTerminal } from './active-terminal';
 
 
 import { CLAUDE_BRIEF, CODEX_BRIEF, RETIRED_HOME_FILES, KUBER_CONTEXT_PATH, buildKuberContext } from './claude-md-seed';
+import { PROFILE_PATH, seedHome } from './home-seed';
 import { getKuberOrigin } from './utils/kuber-origin';
 
 import { installSystemTheme } from './system-theme';
@@ -135,6 +136,7 @@ export async function bootSystem(): Promise<SystemHandle> {
     await fs.writeFile('/home/user/.claude/CLAUDE.md', CLAUDE_BRIEF);
     await fs.writeFile('/home/user/.codex/instructions.md', CODEX_BRIEF);
     for (const old of RETIRED_HOME_FILES) { try { await fs.unlink(old); } catch { /* not there */ } }
+    await seedHome(fs);
   } catch {}
   // About-Kuber file for agents, rebuilt from the deployed /profile.md (which the
   // build regenerates from src/data). In the background: boot doesn't wait on it,
@@ -149,6 +151,7 @@ export async function bootSystem(): Promise<SystemHandle> {
     if (!profile && exists) return;
     await fs.mkdir(KUBER_CONTEXT_PATH.slice(0, KUBER_CONTEXT_PATH.lastIndexOf('/')), { recursive: true });
     await fs.writeFile(KUBER_CONTEXT_PATH, buildKuberContext(profile));
+    if (profile) await fs.writeFile(PROFILE_PATH, profile);
   })().catch((e) => console.warn('[system] could not write Kuber context:', e?.message || e));
   initFileAssociations();
 
