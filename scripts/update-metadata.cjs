@@ -1187,6 +1187,8 @@ function pageShell({ title, description, canonical, jsonLd, body }) {
   <link rel="preload" href="/fonts/GeistMono.woff2" as="font" type="font/woff2" crossorigin>
   <style>@font-face { font-family: 'Geist Mono'; src: url('/fonts/GeistMono.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }${PAGE_CSS}</style>
   <script type="application/ld+json">${JSON.stringify(jsonLd)}</script>
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-4LLBQH7V57"></script>
+  <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-4LLBQH7V57');</script>
 </head>
 <body>
 <main>
