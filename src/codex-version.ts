@@ -38,6 +38,14 @@ const CODEX_PATCHES: Array<[string, string]> = [
   // fetch, looked up per call because the Node runtime installs its routed version.
   ['fetch:m1.default,Request:m1.Request,Response:m1.Response,Headers:m1.Headers',
     'fetch:(u,o)=>globalThis.fetch(u,o),Request:globalThis.Request,Response:globalThis.Response,Headers:globalThis.Headers'],
+  // Resizing: Ink erases as many lines as it drew, but narrower text has wrapped onto
+  // more, so every step left a broken input box behind. Wait for the size to settle,
+  // then clear and redraw everything from Ink's own history.
+  ['resized=()=>{this.calculateLayout(),this.onRender()}',
+    'resized=()=>{clearTimeout(this.resizeTimer),this.resizeTimer=setTimeout(()=>{if(this.isUnmounted)return;this.log.clear(),this.options.stdout.write("\x1B[2J\x1B[3J\x1B[H"+this.fullStaticOutput),this.lastOutput="",this.calculateLayout(),this.onRender()},80)}'],
+  // …and /clear has to empty that history, or a resize would bring the chat back.
+  ['this.fullStaticOutput="",this.container=', 'this.fullStaticOutput="",bW.ink=this,this.container='],
+  ['(jb&&jb.clear(),process.stdout.write(', '(jb&&jb.clear(),bW.ink&&(bW.ink.fullStaticOutput=""),process.stdout.write('],
   // Header box
   ['"(research preview) "', '"running on kuber.studio "'],
 ];
@@ -127,10 +135,20 @@ export async function fetchOpenAI(send: () => Promise<Response>, authorization: 
   }
 }
 
-/** chatgpt.com answers some networks (the relay's included) with an HTML block page. */
-export function explainChatGPTBlock(resp: Response): Response {
-  if (resp.status !== 403 || !(resp.headers.get('content-type') || '').includes('text/html')) return resp;
-  return codexError(403, 'ChatGPT is refusing connections from the kuber.studio relay, so a ChatGPT plan needs a relay on your own computer: press Ctrl+C, then run: relay local. Or use an OpenAI API key: codex login');
+/**
+ * Errors from ChatGPT's Codex backend, in the shape the CLI reads. The backend puts
+ * its reason in `detail`, which the CLI shows as "no body". Some networks (the hosted
+ * relay's included) get an HTML block page instead.
+ */
+export async function explainChatGPTError(resp: Response): Promise<Response> {
+  if (resp.ok) return resp;
+  const type = resp.headers.get('content-type') || '';
+  if (resp.status === 403 && type.includes('text/html')) {
+    return codexError(403, 'ChatGPT is refusing connections from the kuber.studio relay, so a ChatGPT plan needs a relay on your own computer: press Ctrl+C, then run: relay local. Or use an OpenAI API key: codex login');
+  }
+  const body = await resp.clone().json().catch(() => null);
+  if (!body?.detail || body.error) return resp;
+  return codexError(resp.status, typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail));
 }
 
 /** Marker path segment of ChatGPT-backend requests (after the relay origin). */
