@@ -1,0 +1,43 @@
+name: IndexNow
+
+# Tells Bing & co. about changed pages (scripts/indexnow.cjs)
+on:
+  # GitHub's own Pages publish: by then the new version is live
+  workflow_run:
+    workflows: [pages-build-deployment]
+    types: [completed]
+  # Pages from other repos under kuber.studio (blog, picogpt…) deploy on their own
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: indexnow
+
+jobs:
+  submit:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # What each page looked like last time
+      - uses: actions/cache/restore@v4
+        with:
+          path: .indexnow/state.json
+          key: indexnow-${{ github.run_id }}
+          restore-keys: indexnow-
+
+      - run: node scripts/indexnow.cjs .indexnow/state.json
+
+      - uses: actions/cache/save@v4
+        with:
+          path: .indexnow/state.json
+          key: indexnow-${{ github.run_id }}-${{ github.run_attempt }}
