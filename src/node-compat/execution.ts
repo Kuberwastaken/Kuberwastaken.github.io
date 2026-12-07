@@ -17,7 +17,7 @@ import { createFakeProcess } from './process';
 import { createFileCache } from './file-cache';
 import { preloadEnvironment } from './preload';
 import { isClaudeCodeScript, patchClaudeCodeSource } from '../claude-code-version';
-import { isCodexScript, patchCodexSource, CHATGPT_CODEX_PATH, rewriteCodexRequestBody } from '../codex-version';
+import { explainChatGPTBlock, fetchOpenAI, isCodexScript, patchCodexSource, CHATGPT_CODEX_PATH, rewriteCodexRequestBody } from '../codex-version';
 import { createAutoStubFactory } from './auto-stub';
 import { createRequireFunction } from './require';
 import { createExpressFactory } from './shims/express';
@@ -379,7 +379,10 @@ export async function executeNodeScript(
           headers.delete('openai-project');
           let body = init?.body;
           if (method === 'POST' && typeof body === 'string' && /\/responses(\?|$)/.test(url)) body = rewriteCodexRequestBody(body);
-          return _origFetch(typeof input === 'object' && !(input instanceof URL) ? input.url : input, { ...init, method, headers, body });
+          return _origFetch(typeof input === 'object' && !(input instanceof URL) ? input.url : input, { ...init, method, headers, body }).then(explainChatGPTBlock);
+        }
+        if (isCodexScript(scriptPath) && url.startsWith('https://api.openai.com/')) {
+          return fetchOpenAI(() => _origFetch(input, init), headerOf(input, init, 'authorization') || '', _origFetch);
         }
         const direct = directAnthropic(url, input, init);
         if (direct) {

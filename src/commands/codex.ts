@@ -12,7 +12,7 @@
  * filesystem is this browser's sandbox).
  */
 import { Command } from './index';
-import { CODEX_CLI_JS, CODEX_CONFIG_PATH, CODEX_AUTH_PATH, CODEX_DEFAULT_MODEL_API, CODEX_DEFAULT_MODEL_CHATGPT, CODEX_VERSION, CHATGPT_CODEX_PATH, ensureCodexInstalled, isCodexInstalled } from '../codex-version';
+import { CODEX_CLI_JS, CODEX_CONFIG_PATH, CODEX_AUTH_PATH, CODEX_DEFAULT_MODEL_API, CODEX_DEFAULT_MODEL_CHATGPT, CODEX_VERSION, CHATGPT_CODEX_PATH, CODEX_SIGNED_OUT_KEY, ensureCodexInstalled, isCodexInstalled } from '../codex-version';
 import { OPENAI_KEY_STORAGE, freshCodexAuth, runCodexSignIn } from '../codex-signin';
 import { getKuberOrigin } from '../utils/kuber-origin';
 
@@ -75,7 +75,7 @@ export const codexCmd: Command = {
     } else if (!info) {
       // Skipped login: open Codex itself rather than its built-in login screen
       // (whose ChatGPT option waits on a localhost callback a tab can't receive).
-      env['OPENAI_API_KEY'] = 'sk-kuber-signed-out';
+      env['OPENAI_API_KEY'] = CODEX_SIGNED_OUT_KEY;
       delete env['OPENAI_BASE_URL'];
     }
 

@@ -34,6 +34,10 @@ const CODEX_PATCHES: Array<[string, string]> = [
   // The bundled OpenAI SDK refuses to start when it sees a browser; here the
   // "browser" is the Node runtime this page provides.
   ['if(!o.dangerouslyAllowBrowser&&nfe())', 'if(false)'],
+  // The SDK's bundled node-fetch opens raw sockets, which a tab can't. Use the page's
+  // fetch, looked up per call because the Node runtime installs its routed version.
+  ['fetch:m1.default,Request:m1.Request,Response:m1.Response,Headers:m1.Headers',
+    'fetch:(u,o)=>globalThis.fetch(u,o),Request:globalThis.Request,Response:globalThis.Response,Headers:globalThis.Headers'],
   // Header box
   ['"(research preview) "', '"running on kuber.studio "'],
 ];
@@ -93,6 +97,40 @@ export async function ensureCodexInstalled(fs: InstallFs): Promise<void> {
   if (await isCodexInstalled(fs)) return;
   await installCodex(fs);
   if (!(await isCodexInstalled(fs))) throw new Error('install did not produce a runnable codex');
+}
+
+/** Stand-in API key when the visitor skipped the login. */
+export const CODEX_SIGNED_OUT_KEY = 'sk-kuber-signed-out';
+
+function codexError(status: number, message: string): Response {
+  return new Response(JSON.stringify({ error: { message, type: 'kuber_studio', code: null, param: null } }), {
+    status, headers: { 'content-type': 'application/json' },
+  });
+}
+
+/**
+ * Codex's calls to api.openai.com, with failures it can explain. OpenAI's refusal
+ * of a bad key has no CORS header on /responses, so the browser reports it as a
+ * network failure; /models does have one, so ask there what went wrong.
+ */
+export async function fetchOpenAI(send: () => Promise<Response>, authorization: string, plainFetch: typeof fetch): Promise<Response> {
+  if (authorization === `Bearer ${CODEX_SIGNED_OUT_KEY}`) {
+    return codexError(401, 'You are not signed in. Press Ctrl+C to leave Codex, then run: codex login');
+  }
+  try {
+    return await send();
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError') throw err;
+    const check = await plainFetch('https://api.openai.com/v1/models', { headers: { authorization } }).catch(() => null);
+    if (check?.status === 401) return codexError(401, 'OpenAI rejected this API key. Press Ctrl+C to leave Codex, then run: codex login');
+    throw err;
+  }
+}
+
+/** chatgpt.com answers some networks (the relay's included) with an HTML block page. */
+export function explainChatGPTBlock(resp: Response): Response {
+  if (resp.status !== 403 || !(resp.headers.get('content-type') || '').includes('text/html')) return resp;
+  return codexError(403, 'ChatGPT is refusing connections from the kuber.studio relay, so a ChatGPT plan cannot be used here right now. An OpenAI API key works: press Ctrl+C, then run: codex login');
 }
 
 /** Marker path segment of ChatGPT-backend requests (after the relay origin). */
