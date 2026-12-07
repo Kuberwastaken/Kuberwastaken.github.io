@@ -993,7 +993,7 @@ function buildStaticFallbackHtml(blogPosts) {
         <p>${age}-year-old AI developer from ${escapeHtml(profileData.location)}.${profileData.known_for ? ' ' + escapeHtml(profileData.known_for) : ''}</p>
         <nav class="fb-links" aria-label="Quick links">
           <a href="/projects/">projects</a> · ${staticLink('https://kuber.studio/blog/', 'blog')} ·
-          ${staticLink('https://resume.kuber.studio/', 'resume')} · ${staticLink('https://kuber.studio/the-academy/', 'the longer story')} ·
+          ${staticLink('https://resume.kuber.studio/', 'resume')} ·
           ${staticLink(profileData.socials.github, 'github')} · ${staticLink(profileData.socials.twitter, 'x')} ·
           ${staticLink(profileData.socials.linkedin, 'linkedin')} · ${staticLink(profileData.socials.youtube, 'youtube')} ·
           <a href="mailto:${escapeHtml(profileData.email)}">email</a> · <a href="/llms.txt">llms.txt</a>
@@ -1061,7 +1061,6 @@ function buildStaticFallbackHtml(blogPosts) {
         <h2>sites on kuber.studio</h2>
         <ul>
         <li>${staticLink('https://kuber.studio/blog/', 'kuber.studio/blog')} — MindDump, the blog</li>
-        <li>${staticLink('https://kuber.studio/the-academy/', 'kuber.studio/the-academy')} — the longer story</li>
         ${hostedHtml}
         <li>${staticLink('https://resume.kuber.studio/', 'resume.kuber.studio')} — resume</li>
         </ul>

@@ -76,15 +76,6 @@
       "title": "PlanetHunt — planetary candidate KIC 5689121",
       "url": "https://kuber.studio/planethunt/",
       "description": "Transit searches over Kepler light curves turned up a repeating 13.8-day dip around red dwarf KIC 5689121, later named in OpenAI's post on AI-assisted planet searches. A candidate, not a confirmed planet."
-    },
-    {
-      "title": "GRAANMA — a superhuman Scrabble engine",
-      "description": "State-of-the-art Scrabble engine with neural networks trained from scratch, plus its own benchmarks since there's no Stockfish for Scrabble. Launching January 2027."
-    },
-    {
-      "title": "The longer story",
-      "url": "https://kuber.studio/the-academy/",
-      "description": "Why I turned down a $500k SAFE and Hack Club's gap year fellowship, what I built instead, and what I'm looking for next."
     }
   ],
   "skills": {
