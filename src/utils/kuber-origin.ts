@@ -7,7 +7,7 @@
  * calls and sign-in, GitHub's one-time-code login, git's smart-HTTP protocol.
  * Those go to the relay (relay/worker.js), under /api/<target>/… and /git-proxy/….
  *
- * Order: localStorage `kuber_relay` (set with `relay set <url>`), then the
+ * Order: localStorage `kuber_relay` (set with `relay local`), then the
  * build-time VITE_RELAY_URL, then this page's own origin (works when the page is
  * served by something that also relays, e.g. `npm run relay` in development).
  */
@@ -36,4 +36,9 @@ export function getKuberOrigin(): string {
     if (origin && origin !== 'null') return origin;
   }
   return 'https://kuber.studio';
+}
+
+/** True when requests go through a relay on this computer. */
+export function usesLocalRelay(): boolean {
+  return /^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(getKuberOrigin());
 }

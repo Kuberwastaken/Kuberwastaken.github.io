@@ -12,6 +12,7 @@
 import type { TerminalLike } from './commands/index';
 import { C, Cancelled, box, link, readLine, select, write } from './tui';
 import { CODEX_AUTH_PATH } from './codex-version';
+import { usesLocalRelay } from './utils/kuber-origin';
 
 const CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann';
 const AUTHORIZE_URL = 'https://auth.openai.com/oauth/authorize';
@@ -122,7 +123,7 @@ export async function runCodexSignIn(fs: AuthFs, t: TerminalLike): Promise<Codex
   let choice: number;
   try {
     choice = await select(t, 'Sign in to use Codex:', [
-      { label: 'Sign in with ChatGPT', hint: 'uses your Plus, Pro, Team or Enterprise plan' },
+      { label: 'Sign in with ChatGPT', hint: usesLocalRelay() ? 'uses your Plus, Pro, Team or Enterprise plan' : 'your plan; needs `relay local` first' },
       { label: 'Use an OpenAI API key', hint: 'billed per use' },
       { label: 'Skip for now' },
     ]);

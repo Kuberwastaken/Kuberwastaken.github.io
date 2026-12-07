@@ -130,7 +130,7 @@ export async function fetchOpenAI(send: () => Promise<Response>, authorization: 
 /** chatgpt.com answers some networks (the relay's included) with an HTML block page. */
 export function explainChatGPTBlock(resp: Response): Response {
   if (resp.status !== 403 || !(resp.headers.get('content-type') || '').includes('text/html')) return resp;
-  return codexError(403, 'ChatGPT is refusing connections from the kuber.studio relay, so a ChatGPT plan cannot be used here right now. An OpenAI API key works: press Ctrl+C, then run: codex login');
+  return codexError(403, 'ChatGPT is refusing connections from the kuber.studio relay, so a ChatGPT plan needs a relay on your own computer: press Ctrl+C, then run: relay local. Or use an OpenAI API key: codex login');
 }
 
 /** Marker path segment of ChatGPT-backend requests (after the relay origin). */
