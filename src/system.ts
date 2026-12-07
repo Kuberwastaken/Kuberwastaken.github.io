@@ -73,6 +73,7 @@ import { spiritCmd } from './commands/spirit';
 import { processTable } from './process-table';
 import { iframeServer } from './iframe-server';
 import { unixCommands } from './commands/unix';
+import { installNodeGlobals } from './node-compat/globals';
 import { KuberTerminal } from './terminal';
 
 
@@ -121,6 +122,7 @@ export interface SystemHandle {
 }
 
 export async function bootSystem(): Promise<SystemHandle> {
+  installNodeGlobals();
   navigator.storage?.persist?.().catch(() => {});
 
   const fs = new FileSystem();
