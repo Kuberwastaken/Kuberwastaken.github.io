@@ -594,6 +594,13 @@ const Terminal = () => {
     }, Math.max(18, Math.min(100, Math.floor(1000 / cleanCommand.length))));
   }, [executeCommand]);
 
+  // Site commands typed in a shell tab that need the page (games, themes, neofetch…)
+  useEffect(() => {
+    const onPageCommand = (e) => simulateTyping(e.detail);
+    window.addEventListener('ks-page-command', onPageCommand);
+    return () => window.removeEventListener('ks-page-command', onPageCommand);
+  }, [simulateTyping]);
+
   // Convert URL hash to a terminal command and auto-execute
   useEffect(() => {
     const parseHashToCommand = (hash) => {

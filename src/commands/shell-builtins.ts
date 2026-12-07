@@ -53,6 +53,10 @@ export const exportCmd: Command = {
 const GETTING_STARTED = `kuber.studio: a full Unix-like system running in this browser tab.
 Your files are saved in this browser (nothing runs on a server).
 
+About Kuber
+  who, skills, projects, blog, resume, games
+  email, linkedin, twitter, github
+
 AI coding agents
   claude                 Claude Code (sign in with your Claude plan or an API key)
   claude --continue      resume the last conversation in this folder

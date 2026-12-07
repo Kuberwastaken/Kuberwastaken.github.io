@@ -73,6 +73,7 @@ import { spiritCmd } from './commands/spirit';
 import { processTable } from './process-table';
 import { iframeServer } from './iframe-server';
 import { unixCommands } from './commands/unix';
+import { registerSiteCommands } from './commands/site';
 import { installNodeGlobals } from './node-compat/globals';
 import { KuberTerminal } from './terminal';
 
@@ -854,7 +855,16 @@ export async function bootSystem(): Promise<SystemHandle> {
     },
   };
 
-  (window as any).__kuber = { fs, shell, terminal, commands, registry, iframeServer, processTable, openAppTab };
+  /** Switch to the page and run one of its own commands there (site commands typed in a shell tab). */
+  const runOnPage = (line: string) => {
+    showTab(PAGE_TAB);
+    window.dispatchEvent(new CustomEvent('ks-page-command', { detail: line }));
+  };
+
+  // Last, so real programs keep their names
+  registerSiteCommands(commands);
+
+  (window as any).__kuber = { fs, shell, terminal, commands, registry, iframeServer, processTable, openAppTab, runOnPage };
 
   // OAuth callback bridge for `setup` flows (popup posts back to this origin)
   window.addEventListener('message', (event) => {

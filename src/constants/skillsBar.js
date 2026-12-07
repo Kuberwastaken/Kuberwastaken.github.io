@@ -1,5 +1,12 @@
 import profileData from '../data/profile.json';
 
+// Also printed by `skills` in shell tabs (commands/site.ts)
+export const SKILLS_INTRO = `I work almost entirely through AI agents and harnesses, so the language, stack or framework is
+  whatever suits the job best, and it's usually abstracted away anyway. I started
+  <a href="https://github.com/Kuberwastaken/claurst" target="_blank" rel="noopener noreferrer">Claurst</a> barely knowing
+  Rust, learned it properly while building it, and ended up shipping 500k+ lines of a TUI agent harness along the way.
+  That said, here's what I like working with:`;
+
 const generateSkillsHTML = () => {
   const categories = Object.entries(profileData.skills).map(([category, skills]) => `
     <div class="skill-row">
@@ -10,11 +17,7 @@ const generateSkillsHTML = () => {
 
   return `
 <div class="skills-container">
-  <p class="skills-intro">I work almost entirely through AI agents and harnesses, so the language, stack or framework is
-  whatever suits the job best, and it's usually abstracted away anyway. I started
-  <a href="https://github.com/Kuberwastaken/claurst" target="_blank" rel="noopener noreferrer">Claurst</a> barely knowing
-  Rust, learned it properly while building it, and ended up shipping 500k+ lines of a TUI agent harness along the way.
-  That said, here's what I like working with:</p>
+  <p class="skills-intro">${SKILLS_INTRO}</p>
   <div class="skills-head">$ ls ~/skills</div>
   ${categories}
 </div>
