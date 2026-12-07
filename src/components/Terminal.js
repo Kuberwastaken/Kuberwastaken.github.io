@@ -10,6 +10,7 @@ import WhoamiCard from './WhoamiCard';
 import HelpCommands from './HelpCommands';
 import ProjectsMasonry from '../constants/projectsContent';
 import { getSystem, preloadSystem, systemStartError } from '../utils/system-loader';
+import { trackCommand } from '../utils/track-command';
 import { ansiToHtml } from '../utils/ansi';
 import { pageWidth, onPageResize } from '../utils/page-width';
 
@@ -561,6 +562,7 @@ const Terminal = () => {
     setCommandHistory(prev => [...prev, command]);
     setHistoryIndex(-1);
     setInput('');
+    trackCommand(command);
     handleCommand(command);
   }, [handleCommand]);
 
@@ -840,6 +842,7 @@ const Terminal = () => {
         setCommandHistory(prev => [...prev, command]);
         setHistoryIndex(prev => prev + 1);
         addToOutput({ type: 'input', content: command, cwd });
+        trackCommand(command);
         handleCommand(command);
         e.target.value = '';
       }
