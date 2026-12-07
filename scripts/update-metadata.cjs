@@ -1474,6 +1474,7 @@ function updateSitemap() {
     ...projectsData.map(p => ({ loc: `${base}/projects/${projectSlug(p.title)}/`, lastmod: projectsDate })),
     { loc: `${base}/tos/`, lastmod: gitDate(['src/components/ToS.js']) },
     { loc: `${base}/blog/` },
+    { loc: `${base}/picogpt/` }, // its project entry has no website link
   ];
 
   // Project sites hosted under kuber.studio paths (e.g. /planethunt/); subdomains are other hosts
