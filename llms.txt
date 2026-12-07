@@ -4,7 +4,7 @@
 
 The complete, self-contained reference for who I am, what I build, and where to find me. Contains my projects, skills, achievements, and press features — no additional requests needed.
 
-Last-Updated: 2026-12-06
+Last-Updated: 2026-12-07
 Canonical: https://kuber.studio/llms.txt
 
 ---
@@ -222,8 +222,6 @@ Featured in the following publications:
 - [Vulcan — Razorpay's foundation model for payment decisions](https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/): Ongoing work on the team's foundation model.
 - [19 PRs merged into Google DeepMind's formal-conjectures](https://github.com/google-deepmind/formal-conjectures/pulls?q=is%3Apr+author%3AKuberwastaken+is%3Amerged): Six disproofs covering seven graph theory conjectures (starting with C5[K4], which disproves WOWII 63 and 85), one proof, and twelve fixes to statements that had been formalised wrong, each checked in Lean.
 - [PlanetHunt — planetary candidate KIC 5689121](https://kuber.studio/planethunt/): Transit searches over Kepler light curves turned up a repeating 13.8-day dip around red dwarf KIC 5689121, later named in OpenAI's post on AI-assisted planet searches. A candidate, not a confirmed planet.
-- **GRAANMA — a superhuman Scrabble engine**: State-of-the-art Scrabble engine with neural networks trained from scratch, plus its own benchmarks since there's no Stockfish for Scrabble. Launching January 2027.
-- [The longer story](https://kuber.studio/the-academy/): Why I turned down a $500k SAFE and Hack Club's gap year fellowship, what I built instead, and what I'm looking for next.
 
 ---
 
