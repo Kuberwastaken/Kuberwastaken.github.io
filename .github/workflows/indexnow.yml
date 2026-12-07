@@ -2,10 +2,9 @@ name: IndexNow
 
 # Tells Bing & co. about changed pages (scripts/indexnow.cjs)
 on:
-  # GitHub's own Pages publish: by then the new version is live
-  workflow_run:
-    workflows: [pages-build-deployment]
-    types: [completed]
+  # Called by deploy.yml once the new version is live. (Not workflow_run: those runs
+  # can't save the cache, so every page would count as changed each time.)
+  workflow_call:
   # Pages from other repos under kuber.studio (blog, picogpt…) deploy on their own
   schedule:
     - cron: '17 */6 * * *'
@@ -19,7 +18,6 @@ concurrency:
 
 jobs:
   submit:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

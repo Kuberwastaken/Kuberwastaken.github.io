@@ -42,3 +42,18 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./build
           cname: kuber.studio
+
+      # GitHub publishes the branch a little later
+      - name: Wait until the new version is live
+        run: |
+          for i in $(seq 1 60); do
+            curl -fsS "https://kuber.studio/assets/deploy-files.txt?t=$(date +%s)" | cmp -s - build/assets/deploy-files.txt && exit 0
+            sleep 10
+          done
+          echo "::warning::Not live after 10 minutes"
+
+  indexnow:
+    needs: build-and-deploy
+    permissions:
+      contents: read
+    uses: ./.github/workflows/indexnow.yml
