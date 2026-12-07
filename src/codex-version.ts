@@ -20,7 +20,8 @@ export const CODEX_BIN = '/usr/local/bin/codex';
 export const CODEX_TARBALL_URL = `https://registry.npmjs.org/@openai/codex/-/codex-${CODEX_VERSION}.tgz`;
 
 /** Default models (overridable with -m / --model or ~/.codex/config.json). */
-export const CODEX_DEFAULT_MODEL_CHATGPT = 'gpt-6-astra';
+// ChatGPT refuses gpt-6-astra from a CLI this old ("requires a newer version of Codex")
+export const CODEX_DEFAULT_MODEL_CHATGPT = 'gpt-5.6-sol';
 export const CODEX_DEFAULT_MODEL_API = 'gpt-6-astra';
 
 export const CODEX_AUTH_PATH = '/home/user/.codex/auth.json';
