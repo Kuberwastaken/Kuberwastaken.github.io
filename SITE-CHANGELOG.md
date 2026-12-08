@@ -3,6 +3,10 @@
 Running log of changes to kuber.studio, maintained by Instinct's site-keeper agent.
 Newest entries first.
 
+## 2026-12-08
+
+- Added the exact-volume-bin-packing project (Lean 4 bin-packing disproof) to the project index.
+
 ## 2026-12-06
 
 - Mobile projects view rebuilt: the one-at-a-time carousel is gone. Projects are now a browsable index where each row expands in place with preview, description and links; archived projects sit greyed at the end under an archive label.
