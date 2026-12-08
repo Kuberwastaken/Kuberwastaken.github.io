@@ -1155,6 +1155,8 @@ const PAGE_CSS = `
   ul.list li { margin: 0 0 18px; }
   ul.list li a.t { font-weight: 700; text-decoration: none; }
   ul.list li p { margin: 2px 0 0; color: #cfc6b6; }
+  ul.list img.pimg { display: block; max-width: 360px; width: 100%; margin: 8px 0 4px; border: 1px solid #2a2a2a; border-radius: 6px; background: #181818; }
+  ul.list p.imglink { margin: 0; font-size: 0.85em; }
   .muted { color: #8a8a8a; }
 `;
 
@@ -1218,6 +1220,46 @@ function projectLinks(p) {
   return links;
 }
 
+// Same image the terminal's project card shows (src/constants/projectsContent.js):
+// Backdooms' gif, then previewImg, mobilePreviewImg, the per-title mobile map,
+// then the /images file some projects name in `image`. jsdelivr URLs match the
+// embeds, so the direct link under each entry is the same asset the site serves.
+const PROJECT_IMG_BASE = 'https://cdn.jsdelivr.net/gh/Kuberwastaken/Kuberwastaken.github.io/public/images/';
+const PROJECT_TITLE_IMAGES = {
+  'Claurst': 'kuberwastaken-claurst-site.jpg',
+  'Reference': 'kuberwastaken-reference.png',
+  'ClawX': 'kuberwastaken-clawx.png',
+  'Litmus': 'kuberwastaken-litmus.png',
+  'PicoGPT': 'kuberwastaken-picogpt.png',
+  'Silverilla': 'kuberwastaken-silverilla.png',
+  'DOOMme': 'kuberwastaken-doomme.gif',
+  'GitHub View Counter': 'kuberwastaken-counter.png',
+  'ThisWebsiteIsNotOnline': 'kuberwastaken-twino.png',
+  'ORCUS': 'kuberwastaken-orcus.png',
+  'Free Deep Research': 'kuberwastaken-freedeepresearch.png',
+  'Books Re-imagined': 'kuberwastaken-booksreimagined.png',
+  'PolyThink': 'kuberwastaken-polythink.png',
+  'MiniLMs': 'kuberwastaken-minilms.png',
+  'TREAT': 'kuberwastaken-treat.png',
+  'Engram': 'kuberwastaken-engram.png',
+  'LifeMap': 'kuberwastaken-lifemap.jpg',
+  'SecondYou': 'kuberwastaken-secondyou.png',
+  'PrayGo': 'kuberwastaken-praygo.png',
+  'CottagOS': 'kuberwastaken-cottagos.png',
+  'MEOW': 'kuberwastaken-meow.png',
+  'Strongy': 'kuberwastaken-strongy.png',
+  'Sweeta': 'kuberwastaken-sweeta.png',
+  'Spica': 'kuberwastaken-spica.png',
+};
+function projectImageUrl(p) {
+  if (p.title === 'Backdooms') return 'https://cdn.jsdelivr.net/gh/kuberwastaken/backdooms/public/Gameplay-GIF.gif';
+  if (p.previewImg) return p.previewImg.startsWith('/images/') ? PROJECT_IMG_BASE + p.previewImg.slice('/images/'.length) : p.previewImg;
+  if (p.mobilePreviewImg) return p.mobilePreviewImg;
+  if (PROJECT_TITLE_IMAGES[p.title]) return PROJECT_IMG_BASE + PROJECT_TITLE_IMAGES[p.title];
+  if (p.image && /^kuberwastaken-[\w.-]+$/.test(p.image)) return PROJECT_IMG_BASE + p.image;
+  return null;
+}
+
 function updateProjectPages() {
   const buildDir = path.join(__dirname, '../build');
   if (!fs.existsSync(path.join(buildDir, 'index.html'))) return; // only after `vite build`
@@ -1279,7 +1321,11 @@ function updateProjectPages() {
   const listUrl = 'https://kuber.studio/projects/';
   const active = projects.filter(p => !p.archived);
   const archived = projects.filter(p => p.archived);
-  const item = p => `    <li><a class="t" href="/projects/${p.slug}/">${escapeHtml(p.title)}</a><p>${escapeHtml(plainSummary(p.description, 180))}</p></li>`;
+  const item = p => {
+    const img = projectImageUrl(p);
+    const imgHtml = img ? `<img class="pimg" src="${escapeHtml(img)}" alt="${escapeHtml(p.title)} preview" loading="lazy"><p class="imglink"><a href="${escapeHtml(img)}">image ↗</a></p>` : '';
+    return `    <li><a class="t" href="/projects/${p.slug}/">${escapeHtml(p.title)}</a><p>${escapeHtml(plainSummary(p.description, 180))}</p>${imgHtml}</li>`;
+  };
   const listBody = `  <nav class="crumbs"><a href="/">kuber.studio</a> / projects</nav>
   <h1>Projects by Kuber Mehta</h1>
   <p>${active.length} projects, from coding agents and AI research to hardware hacks and games. Each one has its own page below;
