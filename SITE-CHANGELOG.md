@@ -6,6 +6,7 @@ Newest entries first.
 ## 2026-12-08
 
 - Added the exact-volume-bin-packing project (Lean 4 bin-packing disproof) to the project index.
+- Moved exact-volume-bin-packing down to the third row of the grid.
 
 ## 2026-12-06
 

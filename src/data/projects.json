@@ -50,20 +50,6 @@
         "showIframe": false,
         "extra": "https://x.com/kuberwastaken/status/2080363523167981886"
     },
-{
-        "title": "Exact Volume Bin Packing",
-        "description": "Lean 4 disproof of Conjecture 9.1 of Yuan, Teng and Sun: for three-item bin packing with exact total volume, no fixed number of extra bins is enough. Builds on the five-item gap from OpenAI's openai/math (44 vendored files, Apache 2.0). The authors' v2 now includes their own volume-completion proof of the theorem.",
-        "llm_context": "Result: for every c >= 0 there is an instance of 3m items with sizes in (1/4, 1/2), total size exactly m and configuration-LP optimum exactly m, with no integral packing into m+c bins. Conjecture 9.1 is the c = 1 case. Key theorems: ExactPacking.refute_conjecture_9_1 and NormalizedPacking.unbounded_normalized_gap. Attribution: the starting five-item gap and 44 vendored Lean files are from openai/math (Apache 2.0); Ilan Doron-Arad proved an unbounded gap without the exact-volume restriction. Formal existence result, not peer reviewed, no priority claim. Zenodo DOI 10.5281/zenodo.24869188.",
-        "website": "https://kuber.studio/exact-volume-bin-packing/",
-        "github": "https://github.com/Kuberwastaken/exact-volume-bin-packing",
-        "showIframe": true,
-        "extra": [
-                {
-                        "href": "https://hexagonmath.org/2610.00395v2",
-                        "alt": "Paper (Yuan, Teng, Sun, v2)"
-                }
-        ]
-},
     {
         "title": "Math Gambling",
         "description": "A volunteer-computing search for integers x, y, and z where x³ + y³ + z³ = 114. Stake spare processor time in the browser or run the local worker; every exact search expands the shared frontier, and one winning hand would settle a famously stubborn case of the sum-of-three-cubes problem.",
@@ -86,6 +72,20 @@
         "showIframe": false,
         "extra": "https://x.com/kuberwastaken/status/2089377982536388964"
     },
+{
+        "title": "Exact Volume Bin Packing",
+        "description": "Lean 4 disproof of Conjecture 9.1 of Yuan, Teng and Sun: for three-item bin packing with exact total volume, no fixed number of extra bins is enough. Builds on the five-item gap from OpenAI's openai/math (44 vendored files, Apache 2.0). The authors' v2 now includes their own volume-completion proof of the theorem.",
+        "llm_context": "Result: for every c >= 0 there is an instance of 3m items with sizes in (1/4, 1/2), total size exactly m and configuration-LP optimum exactly m, with no integral packing into m+c bins. Conjecture 9.1 is the c = 1 case. Key theorems: ExactPacking.refute_conjecture_9_1 and NormalizedPacking.unbounded_normalized_gap. Attribution: the starting five-item gap and 44 vendored Lean files are from openai/math (Apache 2.0); Ilan Doron-Arad proved an unbounded gap without the exact-volume restriction. Formal existence result, not peer reviewed, no priority claim. Zenodo DOI 10.5281/zenodo.24869188.",
+        "website": "https://kuber.studio/exact-volume-bin-packing/",
+        "github": "https://github.com/Kuberwastaken/exact-volume-bin-packing",
+        "showIframe": true,
+        "extra": [
+                {
+                        "href": "https://hexagonmath.org/2610.00395v2",
+                        "alt": "Paper (Yuan, Teng, Sun, v2)"
+                }
+        ]
+},
     {
         "title": "PicoGPT",
         "description": "GPT in a QR Code ; The actual most atomic way to train and inference a GPT in pure, dependency-free JS/Python <35 lines of code\n\nFurther Compacted [Karpathy's work with MicroGPT](https://karpathy.github.io/2026/02/12/microgpt/) to be smaller and more resource efficient while adding native browser execution",
