@@ -1157,6 +1157,8 @@ const PAGE_CSS = `
   ul.list li p { margin: 2px 0 0; color: #cfc6b6; }
   ul.list img.pimg { display: block; max-width: 360px; width: 100%; margin: 8px 0 4px; border: 1px solid #2a2a2a; border-radius: 6px; background: #181818; }
   ul.list p.imglink { margin: 0; font-size: 0.85em; }
+  img.pimg { display: block; max-width: 560px; width: 100%; margin: 18px 0 4px; border: 1px solid #2a2a2a; border-radius: 8px; background: #181818; }
+  p.imglink { margin: 0; font-size: 0.85em; }
   .muted { color: #8a8a8a; }
 `;
 
@@ -1303,6 +1305,7 @@ function updateProjectPages() {
   <h1>${escapeHtml(p.title)}</h1>
   <p class="muted">A project by <a href="/">Kuber Mehta</a>${p.archived ? ' (archived)' : ''}.</p>
   <p>${textToStaticHtml(p.description || '')}</p>
+  ${projectImageUrl(p) ? `<img class="pimg" src="${escapeHtml(projectImageUrl(p))}" alt="${escapeHtml(p.title)} preview" loading="lazy"><p class="imglink"><a href="${escapeHtml(projectImageUrl(p))}">image ↗</a></p>` : ''}
   ${projectLinks(p).length ? `<div class="links">${projectLinks(p).join('\n    ')}</div>` : ''}
   <p class="cta">This page is the plain version. On <a href="/#/projects">kuber.studio</a> every project lives in an
   interactive terminal (type <code>projects</code>), which is also a full computer in your browser.</p>

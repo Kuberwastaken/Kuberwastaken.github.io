@@ -9,6 +9,7 @@ Newest entries first.
 - Moved exact-volume-bin-packing down to the third row of the grid.
 - Tightened the exact-volume-bin-packing card description and linked the authors' v2 paper and X post.
 - The readable /projects/ page now shows each project's preview image with a direct link to the image file (the same image the project cards embed). Projects without a card image (FLM, Exact Volume Bin Packing, MindDump, What's in a LinkedIn Name?, NoGreeting) stay text-only.
+- Each individual /projects/<slug>/ page now also shows the project's card image with a direct link to the image file.
 
 ## 2026-12-06
 
