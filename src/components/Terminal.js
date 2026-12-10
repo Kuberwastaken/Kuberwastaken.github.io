@@ -738,9 +738,17 @@ const Terminal = () => {
     inputRef.current?.focus();
     preloadSystem();
 
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver((mutations) => {
       const el = terminalRef.current;
       if (!el) return;
+
+      // Expanding a project row in the mobile projects list is the reader's own
+      // action, not new terminal output: don't autoscroll to the bottom for it.
+      const inProjectsList = mutations.some((m) => {
+        const target = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+        return !!(target && target.closest && target.closest('.mobile-projects-list'));
+      });
+      if (inProjectsList) return;
 
       if (pendingScrollOffsetRef.current) {
         const newTop = Math.min(el.scrollHeight, el.scrollTop + pendingScrollOffsetRef.current);
