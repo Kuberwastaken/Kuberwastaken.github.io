@@ -45,9 +45,13 @@
   ul.list p.imglink { margin: 0; font-size: 0.85em; }
   img.pimg { display: block; max-width: 560px; width: 100%; margin: 18px 0 4px; border: 1px solid #2a2a2a; border-radius: 8px; background: #181818; }
   p.imglink { margin: 0; font-size: 0.85em; }
+  figure.pmedia { margin: 18px 0 4px; max-width: 560px; }
+  figure.pmedia .frame { width: 100%; border: 1px solid #2a2a2a; border-radius: 8px; overflow: hidden; background: #181818; }
+  figure.pmedia .frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  figure.pmedia p.imglink { margin: 4px 0 0; }
   .muted { color: #8a8a8a; }
 </style>
-  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"SoftwareSourceCode","@id":"https://kuber.studio/projects/megaphone/#project","name":"Megaphone","description":"A free, open-source dictation app for macOS that runs entirely on your Mac, powered by Apple's SpeechAnalyzer and Foundation Models frameworks.","url":"https://kuber.studio/projects/megaphone/","sameAs":["https://megaphone.kuber.studio/"],"codeRepository":"https://github.com/Kuberwastaken/megaphone","author":{"@id":"https://kuber.studio/#person"},"creator":{"@id":"https://kuber.studio/#person"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Kuber Mehta","item":"https://kuber.studio/"},{"@type":"ListItem","position":2,"name":"Projects","item":"https://kuber.studio/projects/"},{"@type":"ListItem","position":3,"name":"Megaphone","item":"https://kuber.studio/projects/megaphone/"}]}]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"SoftwareSourceCode","@id":"https://kuber.studio/projects/megaphone/#project","name":"Megaphone","description":"A free, open-source dictation app for macOS that runs entirely on your Mac, powered by Apple's SpeechAnalyzer and Foundation Models frameworks.","url":"https://kuber.studio/projects/megaphone/","sameAs":["https://megaphone.kuber.studio/"],"codeRepository":"https://github.com/Kuberwastaken/megaphone","author":{"@id":"https://kuber.studio/#person"},"creator":{"@id":"https://kuber.studio/#person"},"image":"https://kuber.studio/images/project-pages/megaphone.jpg"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Kuber Mehta","item":"https://kuber.studio/"},{"@type":"ListItem","position":2,"name":"Projects","item":"https://kuber.studio/projects/"},{"@type":"ListItem","position":3,"name":"Megaphone","item":"https://kuber.studio/projects/megaphone/"}]}]}</script>
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-4LLBQH7V57"></script>
   <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-4LLBQH7V57');</script>
 </head>
@@ -57,7 +61,8 @@
   <h1>Megaphone</h1>
   <p class="muted">A project by <a href="/">Kuber Mehta</a>.</p>
   <p>A free, open-source dictation app for macOS that runs entirely on your Mac, powered by Apple's SpeechAnalyzer and Foundation Models frameworks.</p>
-  <img class="pimg" src="https://cdn.jsdelivr.net/gh/Kuberwastaken/megaphone@main/Resources/demo.gif" alt="Megaphone preview" loading="lazy"><p class="imglink"><a href="https://cdn.jsdelivr.net/gh/Kuberwastaken/megaphone@main/Resources/demo.gif">image ↗</a></p>
+  <figure class="pmedia"><div class="frame" style="aspect-ratio: 16 / 9"><img src="/images/project-pages/megaphone.jpg" alt="Megaphone homepage" loading="lazy"></div><p class="imglink"><a href="/images/project-pages/megaphone.jpg">image ↗</a></p></figure>
+  <figure class="pmedia"><div class="frame"><img src="https://cdn.jsdelivr.net/gh/Kuberwastaken/megaphone@main/Resources/demo.gif" alt="Megaphone demo recording" loading="lazy"></div><p class="imglink"><a href="https://cdn.jsdelivr.net/gh/Kuberwastaken/megaphone@main/Resources/demo.gif">image ↗</a></p></figure>
   <div class="links"><a href="https://megaphone.kuber.studio/" rel="noopener">Visit the site</a>
     <a href="https://github.com/Kuberwastaken/megaphone" rel="noopener">Source on GitHub</a></div>
   <p class="cta">This page is the plain version. On <a href="/#/projects">kuber.studio</a> every project lives in an
