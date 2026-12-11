@@ -1163,7 +1163,13 @@ const PAGE_CSS = `
   .muted { color: #8a8a8a; }
 `;
 
-function pageShell({ title, description, canonical, jsonLd, body }) {
+function pageShell({ title, description, socialDescription, canonical, jsonLd, body, image, imageAlt, imageWidth, imageHeight, type = 'article' }) {
+  const ogDesc = socialDescription || description;
+  const ogImage = image || 'https://kuber.studio/embed-image.png';
+  const ogAlt = imageAlt || '';
+  const ogSize = image && imageWidth && imageHeight
+    ? `\n  <meta property="og:image:width" content="${imageWidth}">\n  <meta property="og:image:height" content="${imageHeight}">`
+    : '';
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1173,20 +1179,18 @@ function pageShell({ title, description, canonical, jsonLd, body }) {
   <meta name="description" content="${escapeHtml(description)}">
   <meta name="author" content="Kuber Mehta">
   <link rel="canonical" href="${canonical}">
-  <meta property="og:type" content="article">
+  <meta property="og:type" content="${type}">
   <meta property="og:site_name" content="kuber.studio">
   <meta property="og:title" content="${escapeHtml(title)}">
-  <meta property="og:description" content="${escapeHtml(description)}">
+  <meta property="og:description" content="${escapeHtml(ogDesc)}">
   <meta property="og:url" content="${canonical}">
-  <meta property="og:image" content="https://kuber.studio/embed-image.png">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
+  <meta property="og:image" content="${escapeHtml(ogImage)}">${ogSize}${ogAlt ? `\n  <meta property="og:image:alt" content="${escapeHtml(ogAlt)}">` : ''}
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@kuberwastaken">
   <meta name="twitter:creator" content="@kuberwastaken">
   <meta name="twitter:title" content="${escapeHtml(title)}">
-  <meta name="twitter:description" content="${escapeHtml(description)}">
-  <meta name="twitter:image" content="https://kuber.studio/embed-image.png">
+  <meta name="twitter:description" content="${escapeHtml(ogDesc)}">
+  <meta name="twitter:image" content="${escapeHtml(ogImage)}">${ogAlt ? `\n  <meta name="twitter:image:alt" content="${escapeHtml(ogAlt)}">` : ''}
   <meta name="theme-color" content="#000000">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
   <link rel="preload" href="/fonts/GeistMono.woff2" as="font" type="font/woff2" crossorigin>
@@ -1276,6 +1280,18 @@ function projectImageUrl(p) {
   return null;
 }
 
+// Social card for a project page: the 1200x630 crop of that project's own page
+// media, kept in public/images/project-og/<slug>.jpg. Falls back to the media
+// file itself for a project that has no card yet.
+function projectOgImage(p) {
+  const rel = `images/project-og/${p.slug}.jpg`;
+  if (fs.existsSync(path.join(__dirname, '..', 'public', rel))) {
+    return { image: `https://kuber.studio/${rel}`, imageWidth: 1200, imageHeight: 630 };
+  }
+  const media = projectPageMedia(p);
+  return media.length ? { image: absoluteUrl(media[0].src) } : {};
+}
+
 function updateProjectPages() {
   const buildDir = path.join(__dirname, '../build');
   if (!fs.existsSync(path.join(buildDir, 'index.html'))) return; // only after `vite build`
@@ -1289,6 +1305,10 @@ function updateProjectPages() {
   projects.forEach((p, i) => {
     const url = `https://kuber.studio/projects/${p.slug}/`;
     const summary = plainSummary(p.description);
+    const socialSummary = plainSummary(p.description, 200);
+    const og = projectOgImage(p);
+    const media = projectPageMedia(p);
+    const ogAlt = (media[0] && media[0].alt) || `${p.title} preview`;
     const next = projects[(i + 1) % projects.length];
     const prev = projects[(i - 1 + projects.length) % projects.length];
     const jsonLd = {
@@ -1304,7 +1324,7 @@ function updateProjectPages() {
           ...(p.github ? { codeRepository: p.github } : {}),
           author: person,
           creator: person,
-          ...(projectPageMedia(p).length ? { image: absoluteUrl(projectPageMedia(p)[0].src) } : {}),
+          ...(og.image ? { image: og.image } : {}),
         },
         {
           '@type': 'BreadcrumbList',
@@ -1330,9 +1350,14 @@ function updateProjectPages() {
     fs.writeFileSync(path.join(outDir, p.slug, 'index.html'), pageShell({
       title: `${p.title} — Kuber Mehta`,
       description: summary,
+      socialDescription: socialSummary,
       canonical: url,
       jsonLd,
       body,
+      image: og.image,
+      imageAlt: ogAlt,
+      imageWidth: og.imageWidth,
+      imageHeight: og.imageHeight,
     }));
   });
 
@@ -1368,6 +1393,7 @@ ${archived.map(item).join('\n')}
       },
     },
     body: listBody,
+    type: 'website',
   }));
   console.log(`✅ Wrote ${projects.length} project pages + /projects/ index`);
 }
