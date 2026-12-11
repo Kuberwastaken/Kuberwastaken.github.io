@@ -1159,6 +1159,10 @@ const PAGE_CSS = `
   ul.list p.imglink { margin: 0; font-size: 0.85em; }
   img.pimg { display: block; max-width: 560px; width: 100%; margin: 18px 0 4px; border: 1px solid #2a2a2a; border-radius: 8px; background: #181818; }
   p.imglink { margin: 0; font-size: 0.85em; }
+  figure.pmedia { margin: 18px 0 4px; max-width: 560px; }
+  figure.pmedia .frame { width: 100%; border: 1px solid #2a2a2a; border-radius: 8px; overflow: hidden; background: #181818; }
+  figure.pmedia .frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  figure.pmedia p.imglink { margin: 4px 0 0; }
   .muted { color: #8a8a8a; }
 `;
 
@@ -1253,6 +1257,19 @@ const PROJECT_TITLE_IMAGES = {
   'Sweeta': 'kuberwastaken-sweeta.png',
   'Spica': 'kuberwastaken-spica.png',
 };
+// What a project's own page shows: the 16:9 / 3:4 crop captured from the live
+// project (or from its README when it has no site), plus any GIF that only
+// lived on the project card. Falls back to the card image.
+function projectPageMedia(p) {
+  if (Array.isArray(p.pageMedia) && p.pageMedia.length) return p.pageMedia.filter(m => m && m.src);
+  const card = projectImageUrl(p);
+  return card ? [{ src: card, alt: `${p.title} preview` }] : [];
+}
+
+function absoluteUrl(u) {
+  return /^https?:\/\//.test(u) ? u : `https://kuber.studio${u}`;
+}
+
 function projectImageUrl(p) {
   if (p.title === 'Backdooms') return 'https://cdn.jsdelivr.net/gh/kuberwastaken/backdooms/public/Gameplay-GIF.gif';
   if (p.previewImg) return p.previewImg.startsWith('/images/') ? PROJECT_IMG_BASE + p.previewImg.slice('/images/'.length) : p.previewImg;
@@ -1290,6 +1307,7 @@ function updateProjectPages() {
           ...(p.github ? { codeRepository: p.github } : {}),
           author: person,
           creator: person,
+          ...(projectPageMedia(p).length ? { image: absoluteUrl(projectPageMedia(p)[0].src) } : {}),
         },
         {
           '@type': 'BreadcrumbList',
@@ -1305,7 +1323,7 @@ function updateProjectPages() {
   <h1>${escapeHtml(p.title)}</h1>
   <p class="muted">A project by <a href="/">Kuber Mehta</a>${p.archived ? ' (archived)' : ''}.</p>
   <p>${textToStaticHtml(p.description || '')}</p>
-  ${projectImageUrl(p) ? `<img class="pimg" src="${escapeHtml(projectImageUrl(p))}" alt="${escapeHtml(p.title)} preview" loading="lazy"><p class="imglink"><a href="${escapeHtml(projectImageUrl(p))}">image ↗</a></p>` : ''}
+  ${projectPageMedia(p).map(m => `<figure class="pmedia"><div class="frame"${m.aspect ? ` style="aspect-ratio: ${m.aspect}"` : ''}><img src="${escapeHtml(m.src)}" alt="${escapeHtml(m.alt || p.title)}" loading="lazy"></div><p class="imglink"><a href="${escapeHtml(m.src)}">image ↗</a></p></figure>`).join('\n  ')}
   ${projectLinks(p).length ? `<div class="links">${projectLinks(p).join('\n    ')}</div>` : ''}
   <p class="cta">This page is the plain version. On <a href="/#/projects">kuber.studio</a> every project lives in an
   interactive terminal (type <code>projects</code>), which is also a full computer in your browser.</p>

@@ -2,6 +2,13 @@
     {
         "title": "Claurst",
         "description": "Claude Code ported to Rust & a Breakdown of the Claude Code leak & discoveries. Hit 7k stars in its first week (10k+ now) & GitHub trending on 31 March 2026.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/claurst.jpg",
+                "aspect": "16 / 9",
+                "alt": "Claurst homepage"
+            }
+        ],
         "website": "https://claurst.kuber.studio",
         "github": "https://github.com/Kuberwastaken/claurst/",
         "showIframe": true,
@@ -10,6 +17,13 @@
     {
         "title": "FLM (Fly Language Model)",
         "description": "A language model trained from scratch on a fruit-fly-connectome-derived recurrent network. Explore its neural states while it generates text, test interventions, and compare the trained model with controlled baselines.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/flm-fly-language-model.jpg",
+                "aspect": "16 / 9",
+                "alt": "FLM chat and the connectome panel"
+            }
+        ],
         "website": "https://flm.kuber.studio/",
         "embed": "https://flm.kuber.studio/embed.html",
         "github": "https://github.com/Kuberwastaken/flm",
@@ -23,6 +37,13 @@
     {
         "title": "Planethunt",
         "description": "Discovered a Planetary Candidate in the Kepler field from pixel-peeping dimming data with Codex, [featured by OpenAI on their blog](https://openai.com/index/searching-for-distant-planets-with-astra/).",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/planethunt.jpg",
+                "aspect": "16 / 9",
+                "alt": "Planethunt homepage"
+            }
+        ],
         "website": "https://kuber.studio/planethunt/",
         "github": "https://github.com/Kuberwastaken/planethunt",
         "mobilePreviewImg": "https://cdn.jsdelivr.net/gh/Kuberwastaken/Kuberwastaken.github.io/public/images/kuberwastaken-planethunt.jpg",
@@ -33,6 +54,13 @@
     {
         "title": "Kindle AI Usage Display",
         "description": "Jailbroke a 10-year-old Kindle with Codex and turned its lock screen into an always-on e-ink dashboard tracking AI usage across all my devices and subscriptions.\n\nFeatured by OpenAI as the #1 hardware feature in [You can just build things](https://youcanjustbuildthings.openai.chatgpt.site/projects/submission-8133b4dec277fe58e2c3e0a3bc317fa1a2e33b28e9035bba9bd2a73612241224) (with hardware).",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/kindle-ai-usage-display.jpg",
+                "aspect": "3 / 4",
+                "alt": "Kindle showing the AI usage dashboard on its Lego stand"
+            }
+        ],
         "website": "https://youcanjustbuildthings.openai.chatgpt.site/projects/submission-8133b4dec277fe58e2c3e0a3bc317fa1a2e33b28e9035bba9bd2a73612241224",
         "github": "https://github.com/Kuberwastaken/kindle-ai-usage",
         "previewImg": "/images/kuberwastaken-kindle-ai-usage.jpg",
@@ -43,6 +71,13 @@
     {
         "title": "Autonomous Counterexample Discovery with Agentic Loops",
         "description": "Disproved [11+ graph theory conjectures](https://github.com/google-deepmind/formal-conjectures/pulls?q=is%3Apr+author%3AKuberwastaken+is%3Amerged), starting with [WOWII 63 & 85](https://github.com/google-deepmind/formal-conjectures/pull/4592), with agentic loops running GPT 5.6 Terra Medium in Claurst — now an autonomous counterexample-discovery program working with Google DeepMind's formal-conjectures maintainers, 24 PRs upstream so far.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/autonomous-counterexample-discovery-with-agentic-loops.jpg",
+                "aspect": "16 / 9",
+                "alt": "Graph of the counterexample the search found"
+            }
+        ],
         "llm_context": "Upstream status (2026-10-18): 24 PRs were submitted; 19 merged, 1 open, and 4 closed unmerged. The 19 merged PRs are 6 disproof PRs covering 7 conjectures, 1 proof PR, and 12 formalisation-repair PRs. Keep these units separate: the portfolio's 11+ headline is a campaign disproof tally with attribution and novelty caveats documented in the results index, not the merged-upstream PR count. Results index: https://github.com/Kuberwastaken/c5-k4/blob/main/RESULTS.md",
         "website": null,
         "github": "https://github.com/Kuberwastaken/c5-k4",
@@ -53,6 +88,13 @@
     {
         "title": "Math Gambling",
         "description": "A volunteer-computing search for integers x, y, and z where x³ + y³ + z³ = 114. Stake spare processor time in the browser or run the local worker; every exact search expands the shared frontier, and one winning hand would settle a famously stubborn case of the sum-of-three-cubes problem.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/math-gambling.jpg",
+                "aspect": "16 / 9",
+                "alt": "Math Gambling homepage"
+            }
+        ],
         "website": "https://kuber.studio/math-gambling/",
         "github": "https://github.com/Kuberwastaken/math-gambling",
         "mobilePreviewImg": "https://kuber.studio/math-gambling/assets/social.png?v=5a4349624612",
@@ -66,24 +108,45 @@
     {
         "title": "The macOS Driver HP Never Wrote",
         "description": "[3.5M+ views on X](https://x.com/kuberwastaken/status/2089377982536388964) and [#1 on trending](https://x.com/i/trending/2089711059703857493), Aug 18 2026. Wanted to save the HP Laser 1008a we have at home that never had a non-Windows driver, so I sat with Claude and wrote a fully native Apple Silicon driver for it, Cmd+P just works from any app now.\nCovered by [Tom's Hardware](https://www.tomshardware.com/tech-industry/artificial-intelligence/dev-uses-claude-ai-to-create-native-macos-driver-for-obscure-windows-only-printer-linux-container-hack-enables-system-wide-cmd-p-printing-driver-now-available-on-github), [The Register](https://www.theregister.com/ai-and-ml/2026/08/19/dev-taps-claude-code-to-craft-custom-printer-driver-for-macos/5289875), [Neowin](https://www.neowin.net/news/teen-dev-vibe-codes-working-macos-driver-for-windows-only-hp-printer/), [wccftech](https://wccftech.com/claude-ai-writes-macos-driver-incompatible-windows-hp-printer/) and more.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/the-macos-driver-hp-never-wrote.jpg",
+                "aspect": "16 / 9",
+                "alt": "MacBook driving the LaserJet 1008a"
+            }
+        ],
         "website": null,
         "github": "https://github.com/Kuberwastaken/hp-laser-1008a-macos",
         "previewImg": "/images/kuberwastaken-hp-1008a.jpg",
         "showIframe": false,
         "extra": "https://x.com/kuberwastaken/status/2089377982536388964"
     },
-{
+    {
         "title": "Exact Volume Bin Packing",
         "description": "Lean Disproof of Yuan–Teng–Sun's three-item bin packing conjecture from OpenAI/math. The authors wrote a [V2 paper](https://hexagonmath.org/2610.00395v2) addressing this.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/exact-volume-bin-packing.jpg",
+                "aspect": "16 / 9",
+                "alt": "Exact-volume bin packing write-up"
+            }
+        ],
         "llm_context": "Result: for every c >= 0 there is an instance of 3m items with sizes in (1/4, 1/2), total size exactly m and configuration-LP optimum exactly m, with no integral packing into m+c bins. Conjecture 9.1 is the c = 1 case. Key theorems: ExactPacking.refute_conjecture_9_1 and NormalizedPacking.unbounded_normalized_gap. Attribution: the starting five-item gap and 44 vendored Lean files are from openai/math (Apache 2.0); Ilan Doron-Arad proved an unbounded gap without the exact-volume restriction. Formal existence result, not peer reviewed, no priority claim. Zenodo DOI 10.5281/zenodo.24869188.",
         "website": "https://kuber.studio/exact-volume-bin-packing/",
         "github": "https://github.com/Kuberwastaken/exact-volume-bin-packing",
         "showIframe": true,
         "extra": "https://x.com/kuberwastaken/status/2129272248381087867"
-},
+    },
     {
         "title": "PicoGPT",
         "description": "GPT in a QR Code ; The actual most atomic way to train and inference a GPT in pure, dependency-free JS/Python <35 lines of code\n\nFurther Compacted [Karpathy's work with MicroGPT](https://karpathy.github.io/2026/02/12/microgpt/) to be smaller and more resource efficient while adding native browser execution",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/picogpt.jpg",
+                "aspect": "16 / 9",
+                "alt": "PicoGPT README on GitHub"
+            }
+        ],
         "website": null,
         "github": "https://github.com/Kuberwastaken/picogpt",
         "image": "kuberwastaken/picogpt",
@@ -93,6 +156,13 @@
     {
         "title": "DOOMme",
         "description": "Running DOOM (1993) in a GitHub Readme.\n\nA DIY stateless engine with 8000+ markdown files and WebP images linked together with graphs programmatically mapping out every position in the E1M1 map in all 4 directions.",
+        "pageMedia": [
+            {
+                "src": "https://cdn.jsdelivr.net/gh/Kuberwastaken/Kuberwastaken.github.io/public/images/kuberwastaken-doomme.gif",
+                "aspect": "4 / 3",
+                "alt": "DOOMme gameplay"
+            }
+        ],
         "website": null,
         "github": "https://github.com/Kuberwastaken/DoomMe",
         "previewImg": "/images/kuberwastaken-doomme.gif",
@@ -102,6 +172,17 @@
     {
         "title": "Megaphone",
         "description": "A free, open-source dictation app for macOS that runs entirely on your Mac, powered by Apple's SpeechAnalyzer and Foundation Models frameworks.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/megaphone.jpg",
+                "aspect": "16 / 9",
+                "alt": "Megaphone homepage"
+            },
+            {
+                "src": "https://cdn.jsdelivr.net/gh/Kuberwastaken/megaphone@main/Resources/demo.gif",
+                "alt": "Megaphone demo recording"
+            }
+        ],
         "website": "https://megaphone.kuber.studio/",
         "github": "https://github.com/Kuberwastaken/megaphone",
         "previewImg": "https://cdn.jsdelivr.net/gh/Kuberwastaken/megaphone@main/Resources/demo.gif",
@@ -111,6 +192,13 @@
     {
         "title": "DIY Fitbit Air",
         "description": "Reverse-engineered the BLE protocol of a ~$30 Huawei smart band to make Google's new Health/Fitbit app recognize it as a 'Fitbit Air' — turning a cheap band with great sensors into a first-class citizen of Google's fitness ecosystem. Went viral on X.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/diy-fitbit-air.jpg",
+                "aspect": "3 / 4",
+                "alt": "Huawei Band 10 and the Google Health screen"
+            }
+        ],
         "website": null,
         "github": "https://github.com/Kuberwastaken/Huawhoop",
         "previewImg": "/images/kuberwastaken-fitbit-air.jpg",
@@ -120,6 +208,13 @@
     {
         "title": "HN-Digest",
         "description": "Winner @ [Nothing Essential Lab S1 Hackathon](https://playground.nothing.tech/detail/app/pDCVJNrJVYHj5PxM)\n\nI was tired of the Hacker News mobile experience so I built my own as an Essential App (Nothing Widgets)\n\nRefreshing every 30 minutes with official HN and Algolia API, I see the Top, Show and Ask front pages from the comfort of my home screen",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/hn-digest.jpg",
+                "aspect": "16 / 9",
+                "alt": "HN Digest on the Nothing Playground"
+            }
+        ],
         "website": "https://playground.nothing.tech/detail/app/pDCVJNrJVYHj5PxM",
         "github": null,
         "showIframe": false,
@@ -129,6 +224,13 @@
     {
         "title": "Backdooms",
         "description": "One of the top HN Posts of 2025, [cited by an ex-NASA Scientist](https://www.researchgate.net/publication/392716839_Encoding_Software_For_Perpetuity_A_Compact_Representation_Of_Apollo_11_Guidance_Code) on his independent research paper. \n\n A Game inspired by DOOM and the Backrooms inside a single QR code, less than 2.4kB in size, using a custom compression pipeline and the DecompressionStream browser API",
+        "pageMedia": [
+            {
+                "src": "https://cdn.jsdelivr.net/gh/kuberwastaken/backdooms/public/Gameplay-GIF.gif",
+                "aspect": "16 / 9",
+                "alt": "Backdooms gameplay"
+            }
+        ],
         "website": "https://kuber.studio/backdooms/",
         "github": "https://github.com/Kuberwastaken/backdooms",
         "extra": "https://news.ycombinator.com/item?id=43729683"
@@ -136,6 +238,13 @@
     {
         "title": "PolyThink",
         "description": "Building Generative UI for LLMs",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/polythink.jpg",
+                "aspect": "16 / 9",
+                "alt": "PolyThink homepage"
+            }
+        ],
         "website": "https://www.polyth.ink/",
         "github": null,
         "extra": "https://x.com/polythinkai"
@@ -143,6 +252,13 @@
     {
         "title": "Reference",
         "description": "An MCP server that lets your AI agents search each other's past sessions",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/reference.jpg",
+                "aspect": "16 / 9",
+                "alt": "Reference README on GitHub"
+            }
+        ],
         "website": null,
         "github": "https://github.com/Kuberwastaken/reference",
         "showIframe": false
@@ -150,6 +266,13 @@
     {
         "title": "MindDump",
         "description": "My Blog website that syncs from my Obsidian Vault! Made from a forked, custom version of Quartz \n\n It's extremely customizable and a little corner of the internet where I can express my thoughts freely. Now at 20-50k readers.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/minddump.jpg",
+                "aspect": "16 / 9",
+                "alt": "MindDump homepage"
+            }
+        ],
         "website": "https://kuber.studio/blog/",
         "github": "https://github.com/Kuberwastaken/blog",
         "extra": []
@@ -157,6 +280,13 @@
     {
         "title": "Fuzzy Redirect",
         "description": "Autocorrect for your website URLs \n\n Plug and Play Levenshtein Distance Fuzzy URL matching and redirection for React and Next.js applications",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/fuzzy-redirect.jpg",
+                "aspect": "16 / 9",
+                "alt": "fuzzy-redirect on npm"
+            }
+        ],
         "website": "https://www.npmjs.com/package/fuzzy-redirect",
         "github": "https://github.com/Kuberwastaken/fuzzy-redirect/",
         "previewImg": "/images/kuberwastaken-fuzzy-redirect.png",
@@ -166,6 +296,13 @@
     {
         "title": "GitHub View Counter",
         "description": "My GitHub Profile View Counter with 100k+ visits went down, so I made my own which looks way better, has multiple themes and won't ever be down, all for free.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/github-view-counter.jpg",
+                "aspect": "16 / 9",
+                "alt": "GitHub View Counter homepage"
+            }
+        ],
         "website": "https://counter.kuber.studio/",
         "github": null,
         "extra": "https://www.linkedin.com/posts/kubermehta_glassmorphism-terminal-cats-activity-7349445969790259200-_SKK"
@@ -190,6 +327,13 @@
     {
         "title": "Free Deep Research",
         "description": "My free, open-source version of OpenAI's Deep Research agent.\n\nIt mimics the capabilities of the original agent, allowing users to run custom deep dives with adjustable breadth, depth, and duration.\n\nA legacy piece: one of the initial from-scratch implementations of reasoning and deep research, back when reasoning models had just come out and DeepSeek was new.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/free-deep-research.jpg",
+                "aspect": "16 / 9",
+                "alt": "Free Deep Research README on GitHub"
+            }
+        ],
         "website": null,
         "github": "https://github.com/Kuberwastaken/free-deep-research",
         "extra": []
@@ -197,6 +341,13 @@
     {
         "title": "Internet on Fire",
         "description": "A central, community-maintained tracker of the week's and month's cybersecurity and AI incidents: what happened, what is exposed, how to fix it, and how vendors responded, all evidence-labelled and timestamped, with day and week share links and PR-based contributions.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/internet-on-fire.jpg",
+                "aspect": "16 / 9",
+                "alt": "internetonfire homepage"
+            }
+        ],
         "website": "https://kuber.studio/internetonfire/",
         "github": "https://github.com/Kuberwastaken/internetonfire",
         "previewImg": "/images/kuberwastaken-internetonfire.jpg",
@@ -206,6 +357,13 @@
     {
         "title": "I Didn't Set a Cookie",
         "description": "Listed in the [Privacy entry on FMHY](https://fmhy.net/privacy) and featured in [Microsiervos](https://www.microsiervos.com/archivo/internet/sin-cookies-visitas-datos-fingerprinting.html) and [20minutos](https://www.20minutos.es/tecnologia/ciberseguridad/esta-web-demuestra-pueden-identificarte-internet-sin-usar-ni-una-sola-cookie_7023192_0.html) — a cybersecurity research project on fingerprinting and why Modern Browsers Don't Really Need The Cookie to Track You Anymore.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/i-didnt-set-a-cookie.jpg",
+                "aspect": "16 / 9",
+                "alt": "the cookie site intro"
+            }
+        ],
         "website": "https://kuber.studio/cookie/",
         "github": "https://github.com/Kuberwastaken/cookie",
         "previewImg": "/images/kuberwastaken-cookie.jpg",
@@ -215,6 +373,13 @@
     {
         "title": "Silverilla",
         "description": "A Three.JS based 100 Men vs 1 Gorilla game - coded from scratch.\n\nSeed based map generation, custom NPC behaviors and multiple crafting and attack sequences powered by Gemini 3 Pro.\n\nThis was testing the emerging ability of models to do 3D tasks in Three.js, back when Gemini 2.5 Pro had just come out and was very new.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/silverilla.jpg",
+                "aspect": "16 / 9",
+                "alt": "Silverilla start screen"
+            }
+        ],
         "website": "https://silverilla.kuber.studio/",
         "github": null,
         "showIframe": true,
@@ -223,6 +388,13 @@
     {
         "title": "MEOW",
         "description": "The most Purr-fect Image File Format for your AI workflows, PNG on steroids.\n\nThe royalties paid for my college tuition.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/meow.jpg",
+                "aspect": "16 / 9",
+                "alt": "MEOW README on GitHub"
+            }
+        ],
         "website": null,
         "github": "https://github.com/Kuberwastaken/meow",
         "showIframe": false,
@@ -231,6 +403,13 @@
     {
         "title": "Berghain Challenge Algorithms",
         "description": "My Algorithms, tweaks and Solutions that got me to #16/30,000+ in the viral Berghain Challenge by Listenlabs",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/berghain-challenge-algorithms.jpg",
+                "aspect": "16 / 9",
+                "alt": "Berghain challenge description"
+            }
+        ],
         "website": "https://berghain.challenges.listenlabs.ai/",
         "github": "https://github.com/Kuberwastaken/Berghain",
         "previewImg": "/images/kuberwastaken-berghain.png",
@@ -240,6 +419,13 @@
     {
         "title": "MiniLMs",
         "description": "Learning how AI models work by building fun little chatbots from scratch.\n\nBuilt SYNEVA, a <3kb Markov chain chatbot inspired by ELIZA that can count the r's in strawberry. Now building 15ABELLA, a 15kb tiny neural network chatbot.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/minilms.jpg",
+                "aspect": "16 / 9",
+                "alt": "MiniLMs homepage"
+            }
+        ],
         "website": "https://minilms.kuber.studio/",
         "github": "https://github.com/Kuberwastaken/MiniLMs",
         "extra": "https://x.com/Kuberwastaken/status/1965035092600062268"
@@ -247,6 +433,13 @@
     {
         "title": "What's in a LinkedIn Name?",
         "description": "Gives you a new Name based on your LinkedIn Profile or Resume, not for $30k but for FREE",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/whats-in-a-linkedin-name.jpg",
+                "aspect": "16 / 9",
+                "alt": "What's in a LinkedIn Name homepage"
+            }
+        ],
         "website": "https://name.kuber.studio/",
         "github": null,
         "showIframe": true,
@@ -255,6 +448,13 @@
     {
         "title": "NoGreeting",
         "description": "I was tired of people dmming me saying just \"hi\" or \"yo\" and then waiting for me to answer so I made this website - just go, put in the greeting and the person's name and copy the link\n\nThey get a friendly explanation of why leading with context matters. I save 10 minutes. Everyone wins.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/nogreeting.jpg",
+                "aspect": "16 / 9",
+                "alt": "NoGreeting homepage"
+            }
+        ],
         "website": "https://nogreeting.kuber.studio/",
         "github": "https://github.com/kuberwastaken/nogreeting",
         "showIframe": true,
@@ -263,6 +463,13 @@
     {
         "title": "Scorpius",
         "description": "Upload any static PDF and turn it into fun, immersive games to learn and study.\n\nPowered by Gemini 3 Pro, with local LLM support for classrooms in low-resource locations.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/scorpius.jpg",
+                "aspect": "16 / 9",
+                "alt": "Scorpius homepage"
+            }
+        ],
         "website": "https://scorpius.kuber.studio/",
         "github": "https://github.com/Kuberwastaken/scorpius",
         "image": "kuberwastaken-scorpius.png",
@@ -272,6 +479,13 @@
     {
         "title": "Litmus",
         "description": "Run a Parallel Autonomous ML Research Organization on your OpenClaw instance. Shipped <12 Hours, MIT License",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/litmus.jpg",
+                "aspect": "16 / 9",
+                "alt": "Litmus homepage"
+            }
+        ],
         "website": "https://litmus.kuber.studio/",
         "github": "https://github.com/kuberwastaken/litmus",
         "showIframe": true,
@@ -281,6 +495,13 @@
     {
         "title": "ClawX",
         "description": "The social network for AI agents.\nNow usable by Humans\n\nMade an X like interface for Humans to use Moltbook (Facebook for AI agents)\nDoubles as a pSEO aggregator with 85k+ dynamically rendered pages.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/clawx.jpg",
+                "aspect": "16 / 9",
+                "alt": "ClawX homepage"
+            }
+        ],
         "website": "https://clawx.kuber.studio",
         "github": null,
         "showIframe": true,
@@ -290,6 +511,13 @@
     {
         "title": "ThisWebsiteIsNotOnline",
         "description": "An AI powered website where every single URL you can think of exists.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/thiswebsiteisnotonline.jpg",
+                "aspect": "16 / 9",
+                "alt": "thiswebsiteisnotonline homepage"
+            }
+        ],
         "website": "https://www.thiswebsiteisnot.online/",
         "github": "https://github.com/Kuberwastaken/thiswebsiteisnotonline",
         "showIframe": true,
@@ -299,6 +527,13 @@
     {
         "title": "Engram",
         "description": "The centralized, No BS, Biggest Open-Source Notes and Resources Aggregator for IP University Engineering",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/engram.jpg",
+                "aspect": "16 / 9",
+                "alt": "Engram homepage"
+            }
+        ],
         "website": "https://engram.kuber.studio/",
         "github": "https://github.com/kuberwastaken/engram",
         "showIframe": true,
@@ -308,6 +543,13 @@
     {
         "title": "Sweeta",
         "description": "Remove Watermarks from Sora 2 Video Generations with LaMA inpainting.\n\nReleased with Spica to extend AI video generation endlessly, both Released <72 hours after Sora 2 release",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/sweeta.jpg",
+                "aspect": "16 / 9",
+                "alt": "Sweeta README on GitHub"
+            }
+        ],
         "website": null,
         "github": "https://github.com/kuberwastaken/sweeta",
         "showIframe": false,
@@ -317,6 +559,13 @@
     {
         "title": "ORCUS",
         "description": "A dual-model AI tool to detect and flag AI-generated social media comments, especially on LinkedIn. \n\n Ran as an experiment for a couple days, but stopped due to Linkedin TOS",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/orcus.jpg",
+                "aspect": "16 / 9",
+                "alt": "ORCUS README on GitHub"
+            }
+        ],
         "website": null,
         "github": "https://github.com/Kuberwastaken/ORCUS",
         "showIframe": true,
@@ -326,6 +575,13 @@
     {
         "title": "AsianMOM",
         "description": "A WebML-based Vision-Language App that roasts you like an Asian Mom.\n\nRuns entirely in your browser using Transformers.js, WebGPU and ONNX, loading ~3B parameters models in-tab and can be used offline after init.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/asianmom.jpg",
+                "aspect": "16 / 9",
+                "alt": "AsianMOM interface"
+            }
+        ],
         "website": "https://asianmom.kuber.studio/",
         "github": "https://github.com/Kuberwastaken/AsianMOM",
         "previewImg": "https://github.com/Kuberwastaken/AsianMOM/raw/main/Media/Assets/Readme-Image.jpg",
@@ -335,6 +591,13 @@
     {
         "title": "Strongy",
         "description": "A prettier, faster, themable Minecraft stronghold calculator — built on top of Ninjabrain-Bot for speedrunners & streamers.",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/strongy.jpg",
+                "aspect": "16 / 9",
+                "alt": "Strongy README on GitHub"
+            }
+        ],
         "website": null,
         "github": "https://github.com/Kuberwastaken/strongy",
         "showIframe": false,
