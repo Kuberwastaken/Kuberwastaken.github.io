@@ -1152,12 +1152,9 @@ const PAGE_CSS = `
   .links a { border: 1px solid #2f4f44; border-radius: 6px; padding: 4px 10px; text-decoration: none; }
   .cta { margin-top: 32px; padding: 14px 16px; border: 1px dashed #3a3a3a; border-radius: 8px; color: #bdbdbd; }
   ul.list { list-style: none; padding: 0; }
-  ul.list li { margin: 0 0 18px; }
+  ul.list li { margin: 0 0 26px; }
   ul.list li a.t { font-weight: 700; text-decoration: none; }
   ul.list li p { margin: 2px 0 0; color: #cfc6b6; }
-  ul.list img.pimg { display: block; max-width: 360px; width: 100%; margin: 8px 0 4px; border: 1px solid #2a2a2a; border-radius: 6px; background: #181818; }
-  ul.list p.imglink { margin: 0; font-size: 0.85em; }
-  img.pimg { display: block; max-width: 560px; width: 100%; margin: 18px 0 4px; border: 1px solid #2a2a2a; border-radius: 8px; background: #181818; }
   p.imglink { margin: 0; font-size: 0.85em; }
   figure.pmedia { margin: 18px 0 4px; max-width: 560px; }
   figure.pmedia .frame { width: 100%; border: 1px solid #2a2a2a; border-radius: 8px; overflow: hidden; background: #181818; }
@@ -1342,11 +1339,8 @@ function updateProjectPages() {
   const listUrl = 'https://kuber.studio/projects/';
   const active = projects.filter(p => !p.archived);
   const archived = projects.filter(p => p.archived);
-  const item = p => {
-    const img = projectImageUrl(p);
-    const imgHtml = img ? `<img class="pimg" src="${escapeHtml(img)}" alt="${escapeHtml(p.title)} preview" loading="lazy"><p class="imglink"><a href="${escapeHtml(img)}">image ↗</a></p>` : '';
-    return `    <li><a class="t" href="/projects/${p.slug}/">${escapeHtml(p.title)}</a><p>${escapeHtml(plainSummary(p.description, 180))}</p>${imgHtml}</li>`;
-  };
+  // Text only: the pictures and GIFs live on each project's own page.
+  const item = p => `    <li><a class="t" href="/projects/${p.slug}/">${escapeHtml(p.title)}</a><p>${escapeHtml(plainSummary(p.description, 180))}</p></li>`;
   const listBody = `  <nav class="crumbs"><a href="/">kuber.studio</a> / projects</nav>
   <h1>Projects by Kuber Mehta</h1>
   <p>${active.length} projects, from coding agents and AI research to hardware hacks and games. Each one has its own page below;
