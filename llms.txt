@@ -4,7 +4,7 @@
 
 The complete, self-contained reference for who I am, what I build, and where to find me. Contains my projects, skills, achievements, and press features — no additional requests needed.
 
-Last-Updated: 2026-12-11
+Last-Updated: 2026-12-12
 Canonical: https://kuber.studio/llms.txt
 
 ---
@@ -273,7 +273,7 @@ My work has been cited in academic and university settings:
 
 ---
 
-## Projects (39 of 53+ shipped, curated)
+## Projects (40 of 53+ shipped, curated)
 
 Curated into three tiers: flagship builds (ordered by implementation complexity), ventures & tools (ordered by real-world traction), then everything else.
 
@@ -354,15 +354,20 @@ Further Compacted [Karpathy's work with MicroGPT](https://karpathy.github.io/202
 
 ### More projects
 
-- FLM (Fly Language Model) — A language model trained from scratch on a fruit-fly-connectome-derived recurrent network. Explore its neural states while it generates text, test interventions, and compare the trained model with controlled baselines.
-  - Site: https://flm.kuber.studio/
-  - GitHub: https://github.com/Kuberwastaken/flm
-  - LinkedIn: https://www.linkedin.com/feed/update/urn:li:activity:7509546383075590144/
+- Leanvidhan — The Constitution of India and all 106 amendments formalised in Lean. 800k+ views, #1 on [X trending](https://x.com/i/trending/2130961350881116539) for 3 days and [featured by Business Standard](https://www.business-standard.com/opinion/editorial/an-ai-enabled-tool-exposes-errors-and-gaps-in-india-s-constitution-126121101351_1.html).
+  - Site: https://leanvidhan.kuber.studio/
+  - GitHub: https://github.com/kuberwastaken/leanvidhan
+  - X: https://x.com/kuberwastaken/status/2130939600399106551
 
 - Planethunt — Discovered a Planetary Candidate in the Kepler field from pixel-peeping dimming data with Codex, [featured by OpenAI on their blog](https://openai.com/index/searching-for-distant-planets-with-astra/).
   - Site: https://kuber.studio/planethunt/
   - GitHub: https://github.com/Kuberwastaken/planethunt
   - X: https://x.com/kuberwastaken/status/2109240782368751834
+
+- FLM (Fly Language Model) — A language model trained from scratch on a fruit-fly-connectome-derived recurrent network. Explore its neural states while it generates text, test interventions, and compare the trained model with controlled baselines.
+  - Site: https://flm.kuber.studio/
+  - GitHub: https://github.com/Kuberwastaken/flm
+  - LinkedIn: https://www.linkedin.com/feed/update/urn:li:activity:7509546383075590144/
 
 - Kindle AI Usage Display — Jailbroke a 10-year-old Kindle with Codex and turned its lock screen into an always-on e-ink dashboard tracking AI usage across all my devices and subscriptions.
 
