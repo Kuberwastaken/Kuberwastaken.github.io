@@ -97,50 +97,46 @@ const badgeLinks = (project) => {
       <img
         src={badge.src}
         alt={badge.alt}
+        onError={event => {
+          event.currentTarget.hidden = true;
+          event.currentTarget.nextElementSibling.hidden = false;
+        }}
         style={{ height: 32, borderRadius: 6, boxShadow: '0 1px 4px #0002' }}
       />
+      <span hidden style={{ color: '#5abb9a' }}>[{badge.alt}]</span>
     </a>
   ));
 };
 
-const mobileImageFor = (project) => (
-  project.mobilePreviewImg ? project.mobilePreviewImg :
-    project.title === 'Claurst' ? JSDELIVR_BASE + 'kuberwastaken-claurst-site.jpg' :
-      project.title === 'Reference' ? JSDELIVR_BASE + 'kuberwastaken-reference.png' :
-        project.title === 'ClawX' ? JSDELIVR_BASE + 'kuberwastaken-clawx.png' :
-          project.title === 'Litmus' ? JSDELIVR_BASE + 'kuberwastaken-litmus.png' :
-            project.title === 'PicoGPT' ? JSDELIVR_BASE + 'kuberwastaken-picogpt.png' :
-              project.title === 'Silverilla' ? JSDELIVR_BASE + 'kuberwastaken-silverilla.png' :
-                project.title === 'DOOMme' ? JSDELIVR_BASE + 'kuberwastaken-doomme.gif' :
-                  project.title === 'GitHub View Counter' ? JSDELIVR_BASE + 'kuberwastaken-counter.png' :
-                    project.title === 'ThisWebsiteIsNotOnline' ? JSDELIVR_BASE + 'kuberwastaken-twino.png' :
-                      project.title === 'ORCUS' ? JSDELIVR_BASE + 'kuberwastaken-orcus.png' :
-                        project.title === 'Free Deep Research' ? JSDELIVR_BASE + 'kuberwastaken-freedeepresearch.png' :
-                          project.title === 'Books Re-imagined' ? JSDELIVR_BASE + 'kuberwastaken-booksreimagined.png' :
-                            project.title === 'PolyThink' ? JSDELIVR_BASE + 'kuberwastaken-polythink.png' :
-                              project.title === 'MiniLMs' ? JSDELIVR_BASE + 'kuberwastaken-minilms.png' :
-                                project.title === 'TREAT' ? JSDELIVR_BASE + 'kuberwastaken-treat.png' :
-                                  project.title === 'Engram' ? JSDELIVR_BASE + 'kuberwastaken-engram.png' :
-                                    project.title === 'LifeMap' ? JSDELIVR_BASE + 'kuberwastaken-lifemap.jpg' :
-                                      project.title === 'SecondYou' ? JSDELIVR_BASE + 'kuberwastaken-secondyou.png' :
-                                        project.title === 'PrayGo' ? JSDELIVR_BASE + 'kuberwastaken-praygo.png' :
-                                          project.title === 'CottagOS' ? JSDELIVR_BASE + 'kuberwastaken-cottagos.png' :
-                                            project.title === 'MEOW' ? JSDELIVR_BASE + 'kuberwastaken-meow.png' :
-                                              project.title === 'Strongy' ? JSDELIVR_BASE + 'kuberwastaken-strongy.png' :
-                                                project.title === 'Sweeta' ? JSDELIVR_BASE + 'kuberwastaken-sweeta.png' :
-                                                  project.title === 'Spica' ? JSDELIVR_BASE + 'kuberwastaken-spica.png' :
-                                                  null
-);
+// Use the same framed screenshot as the project page. Animated demos
+// can supply a lightweight still so opening a row never downloads the GIF.
+const mobileMediaFor = (project) => {
+  const media = project.pageMedia?.[0];
+  if (media?.poster) return { src: media.poster, aspect: '1200 / 630', alt: media.alt };
+  if (media) return media;
+  const src = project.mobilePreviewImg || project.previewImg;
+  return src ? { src, alt: project.title + ' preview' } : null;
+};
 
 // Mobile: one browsable index, rows expand in place (no carousel)
-const MobileProjectsCarousel = () => {
+const MobileProjectsList = () => {
   const [openTitle, setOpenTitle] = useState(null);
+
+  const activeRow = useRef(null);
+
+  useLayoutEffect(() => {
+    const row = activeRow.current;
+    if (!row) return;
+    const pane = row.closest('.terminal-container');
+    const tall = row.offsetHeight > (pane?.clientHeight || window.innerHeight);
+    row.scrollIntoView({ block: tall ? 'start' : 'nearest', behavior: 'instant' });
+  }, [openTitle]);
 
   const renderRow = (project) => {
     const open = openTitle === project.title;
-    const img = mobileImageFor(project);
+    const media = mobileMediaFor(project);
     return (
-      <div key={project.title} className={'mpl-row' + (project.archived ? ' mpl-archived' : '')}>
+      <div key={project.title} ref={open ? activeRow : null} className={'mpl-row' + (project.archived ? ' mpl-archived' : '')}>
         <button
           className="mpl-head"
           onClick={() => setOpenTitle(open ? null : project.title)}
@@ -151,9 +147,14 @@ const MobileProjectsCarousel = () => {
         </button>
         {open && (
           <div className="mpl-body">
-            {img && (
+            {media && (
               <div className="mpl-imgwrap">
-                <img src={img} alt={project.title + ' preview'} loading="lazy" />
+                <img
+                  src={media.src}
+                  alt={media.alt}
+                  style={{ aspectRatio: media.aspect }}
+                  onError={event => { event.currentTarget.parentElement.hidden = true; }}
+                />
               </div>
             )}
             <div
@@ -177,13 +178,6 @@ const MobileProjectsCarousel = () => {
         </>
       )}
       <style>{`
-        @container page (max-width: 700px) {
-          .mobile-projects-list { display: block; }
-          .project-masonry-card, .projects-grid { display: none !important; }
-        }
-        @container page (min-width: 701px) {
-          .mobile-projects-list { display: none !important; }
-        }
         .mobile-projects-list {
           font-family: 'Geist Mono', monospace;
           max-width: 480px;
@@ -208,6 +202,7 @@ const MobileProjectsCarousel = () => {
           font-family: inherit;
         }
         .mpl-title {
+          overflow-wrap: anywhere;
           color: #5abb9a;
           font-weight: 700;
           font-size: 1.02em;
@@ -230,8 +225,8 @@ const MobileProjectsCarousel = () => {
         .mpl-imgwrap img {
           width: 100%;
           display: block;
-          max-height: 240px;
-          object-fit: cover;
+          height: auto;
+          object-fit: contain;
         }
         .mpl-desc {
           font-size: 0.95em;
@@ -261,8 +256,11 @@ const MobileProjectsCarousel = () => {
   );
 };
 
+// Zero columns selects the list before desktop images and iframes mount.
+const columnsForWidth = (width) => width <= 700 ? 0 : width <= 900 ? 1 : width <= 1300 ? 2 : 3;
+
 const ProjectsMasonry = () => {
-  const [columns, setColumns] = useState(3);
+  const [columns, setColumns] = useState(() => columnsForWidth(pageWidth()));
   // Measured card heights (by title), so each card goes into the shortest column
   const heightsRef = useRef({});
   const rootRef = useRef(null);
@@ -270,13 +268,7 @@ const ProjectsMasonry = () => {
 
   useEffect(() => {
     // Columns follow the page's width (smaller than the window when tiled)
-    const updateColumns = () => {
-      const w = pageWidth();
-      if (w <= 900) setColumns(1);
-      else if (w <= 1300) setColumns(2);
-      else setColumns(3);
-    };
-
+    const updateColumns = () => setColumns(columnsForWidth(pageWidth()));
     updateColumns();
     return onPageResize(updateColumns);
   }, []);
@@ -306,6 +298,8 @@ const ProjectsMasonry = () => {
     });
     if (changed) setMeasuredRound((n) => n + 1);
   });
+
+  if (!columns) return <MobileProjectsList />;
 
   const renderProjectCard = (project) => (
               <div
@@ -565,38 +559,6 @@ const ProjectsMasonry = () => {
             display: none !important;
           }
         }
-        @container page (max-width: 700px) {
-          .project-masonry-card {
-            padding: 14px 4vw !important;
-            margin-bottom: 18px !important;
-            font-size: 0.98em !important;
-            border-radius: 12px !important;
-          }
-          .project-masonry-card img {
-            height: 120px !important;
-            min-height: 80px !important;
-            object-fit: cover !important;
-          }
-          .project-masonry-card .project-iframe-container {
-            display: none !important;
-          }
-          /* .projects-grid overrides managed by flex */
-          .project-badges {
-            flex-direction: column !important;
-            align-items: flex-start !important;
-            gap: 6px !important;
-          }
-          .project-masonry-card .project-badges img {
-            height: 26px !important;
-            width: 26px !important;
-          }
-          .project-masonry-card div[style*='fontWeight: 700'] {
-            font-size: 1.08em !important;
-          }
-          .project-masonry-card div[style*='fontSize: 1em'] {
-            font-size: 0.97em !important;
-          }
-        }
       `}</style>
       <style>{`
         .archive-grid .project-masonry-card {
@@ -608,11 +570,7 @@ const ProjectsMasonry = () => {
           filter: none;
           opacity: 1;
         }
-        @container page (max-width: 700px) {
-          .archive-heading { display: none; }
-        }
       `}</style>
-      <MobileProjectsCarousel />
     </div>
   );
 };

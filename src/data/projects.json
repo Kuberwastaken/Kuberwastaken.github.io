@@ -15,6 +15,38 @@
         "extra": "https://kuber.studio/blog/AI/Claude-Code's-Entire-Source-Code-Got-Leaked-via-a-Sourcemap-in-npm,-Let's-Talk-About-it"
     },
     {
+        "title": "Leanvidhan",
+        "description": "The Constitution of India and all 106 amendments formalised in Lean. 800k+ views, #1 on [X trending](https://x.com/i/trending/2130961350881116539) for 3 days and [featured by Business Standard](https://www.business-standard.com/opinion/editorial/an-ai-enabled-tool-exposes-errors-and-gaps-in-india-s-constitution-126121101351_1.html).",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/leanvidhan.jpg",
+                "aspect": "16 / 9",
+                "alt": "Leanvidhan timeline showing when each part of India’s Constitution changed"
+            }
+        ],
+        "website": "https://leanvidhan.kuber.studio/",
+        "github": "https://github.com/kuberwastaken/leanvidhan",
+        "showIframe": true,
+        "extra": "https://x.com/kuberwastaken/status/2130939600399106551"
+    },
+    {
+        "title": "Planethunt",
+        "description": "Discovered a Planetary Candidate in the Kepler field from pixel-peeping dimming data with Codex, [featured by OpenAI on their blog](https://openai.com/index/searching-for-distant-planets-with-astra/).",
+        "pageMedia": [
+            {
+                "src": "/images/project-pages/planethunt.jpg",
+                "aspect": "16 / 9",
+                "alt": "Planethunt homepage"
+            }
+        ],
+        "website": "https://kuber.studio/planethunt/",
+        "github": "https://github.com/Kuberwastaken/planethunt",
+        "mobilePreviewImg": "https://cdn.jsdelivr.net/gh/Kuberwastaken/Kuberwastaken.github.io/public/images/kuberwastaken-planethunt.jpg",
+        "previewAspect": "4 / 3",
+        "showIframe": true,
+        "extra": "https://x.com/kuberwastaken/status/2109240782368751834"
+    },
+    {
         "title": "FLM (Fly Language Model)",
         "description": "A language model trained from scratch on a fruit-fly-connectome-derived recurrent network. Explore its neural states while it generates text, test interventions, and compare the trained model with controlled baselines.",
         "pageMedia": [
@@ -33,23 +65,6 @@
             "alt": "LinkedIn post",
             "src": "/globe.svg"
         }
-    },
-    {
-        "title": "Planethunt",
-        "description": "Discovered a Planetary Candidate in the Kepler field from pixel-peeping dimming data with Codex, [featured by OpenAI on their blog](https://openai.com/index/searching-for-distant-planets-with-astra/).",
-        "pageMedia": [
-            {
-                "src": "/images/project-pages/planethunt.jpg",
-                "aspect": "16 / 9",
-                "alt": "Planethunt homepage"
-            }
-        ],
-        "website": "https://kuber.studio/planethunt/",
-        "github": "https://github.com/Kuberwastaken/planethunt",
-        "mobilePreviewImg": "https://cdn.jsdelivr.net/gh/Kuberwastaken/Kuberwastaken.github.io/public/images/kuberwastaken-planethunt.jpg",
-        "previewAspect": "4 / 3",
-        "showIframe": true,
-        "extra": "https://x.com/kuberwastaken/status/2109240782368751834"
     },
     {
         "title": "Kindle AI Usage Display",
@@ -159,6 +174,7 @@
         "pageMedia": [
             {
                 "src": "https://cdn.jsdelivr.net/gh/Kuberwastaken/Kuberwastaken.github.io/public/images/kuberwastaken-doomme.gif",
+                "poster": "/images/project-og/doomme.jpg",
                 "aspect": "4 / 3",
                 "alt": "DOOMme gameplay"
             }
@@ -227,6 +243,7 @@
         "pageMedia": [
             {
                 "src": "https://cdn.jsdelivr.net/gh/kuberwastaken/backdooms/public/Gameplay-GIF.gif",
+                "poster": "/images/project-og/backdooms.jpg",
                 "aspect": "16 / 9",
                 "alt": "Backdooms gameplay"
             }

@@ -3,6 +3,11 @@
 Running log of changes to kuber.studio, maintained by Instinct's site-keeper agent.
 Newest entries first.
 
+## 2026-12-13
+
+- Added Leanvidhan to the first row of projects, with FLM on the second row and Math Gambling on the third.
+- Mobile project rows now load local previews at their original aspect ratios when opened.
+
 ## 2026-12-08
 
 - Added the exact-volume-bin-packing project (Lean 4 bin-packing disproof) to the project index.
