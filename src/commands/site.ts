@@ -107,6 +107,12 @@ export function registerSiteCommands(commands: CommandRegistry): void {
   const linkedin = opens('linkedin', socials.linkedin, 'LinkedIn');
   const youtube = opens('youtube', socials.youtube, 'YouTube');
   const discord = opens('discord', 'https://discord.com/users/1296085958374068316', 'Discord');
+  const math = opens('math', 'https://kuber.studio/math/', 'math');
+  const misc = command('misc', 'Games, utilities and searches', (ctx) => {
+    for (const [name, what] of GAMES) print(ctx, `${C.accent}${name.padEnd(12)}${C.reset}${what}`);
+    ctx.stdout += '\n';
+    for (const name of ['calculator', 'qr-generator', 'password-generator', 'github-feed', 'neofetch', 'theme', 'hackermode', 'google', 'youtube', 'wiki', 'chatgpt', 'perplexity']) print(ctx, `${C.accent}${name}${C.reset}`);
+  });
   const backdooms = opens('backdooms', 'https://kuber.studio/backdooms/', 'The Backdooms');
   const wiki = searches('wiki', 'Wikipedia', 'https://wikipedia.org/w/index.php?search=');
   const chatgpt = searches('chatgpt', 'ChatGPT', 'https://chatgpt.com/?q=');
@@ -116,7 +122,7 @@ export function registerSiteCommands(commands: CommandRegistry): void {
   const all: Command[] = [
     skills, alias('sk', skills), alias('s', skills),
     projectsCmd, alias('pj', projectsCmd),
-    games, alias('g', games),
+    games, alias('g', games), math, alias('m', math), misc, alias('miscellaneous', misc),
     blog, alias('b', blog), resume,
     mail, alias('em', mail), linkedin, alias('li', linkedin), youtube, alias('yt', youtube), discord, alias('ds', discord),
     opens('github', socials.github, 'GitHub'), opens('twitter', socials.twitter, 'Twitter'),

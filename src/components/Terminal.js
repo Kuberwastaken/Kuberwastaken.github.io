@@ -5,6 +5,7 @@ import helpContent from '../constants/helpContent';
 import { showNeofetch } from '../constants/neofetchContent';
 import { getAsciiArt } from '../constants/asciiSelfie';
 import gamesContent from '../constants/gamesContent';
+import miscContent from '../constants/miscContent';
 import HollywoodEffect from './HollywoodEffect/HollywoodEffect';
 import WhoamiCard from './WhoamiCard';
 import HelpCommands from './HelpCommands';
@@ -99,7 +100,7 @@ const Terminal = () => {
     'help', 'skills', 's', 'github', 'gh', 'discord', 'ds', 'email', 'em',
     'youtube', 'yt', 'linkedin', 'li', 'twitter',
     'ascii-selfie', 'projects', 'pj',
-    'blog', 'b', 'clear', 'c', 'games', 'g', 'who', 'w', 'wiki', 'wikipedia',
+    'blog', 'b', 'math', 'm', 'misc', 'miscellaneous', 'clear', 'c', 'games', 'g', 'who', 'w', 'wiki', 'wikipedia',
     'chatgpt', 'gpt', 'neofetch', 'nf', 'resume',
     'cv', 'google', 'snake', 'backdooms', 'tetris', '2048',
     'flappybird', 'gameoflife', 'time', 'date', 'background', 'theme', 'themes', 'bg',
@@ -299,6 +300,15 @@ const Terminal = () => {
       case 'b':
         window.open('https://kuber.studio/blog/', '_blank');
         addToOutput({ type: 'output', content: 'Opening blog...' });
+        break;
+      case 'math':
+      case 'm':
+        window.open('https://kuber.studio/math/', '_blank');
+        addToOutput({ type: 'output', content: 'Opening math...' });
+        break;
+      case 'misc':
+      case 'miscellaneous':
+        addToOutput({ type: 'output', content: miscContent });
         break;
       case 'clear':
       case 'c':
@@ -630,8 +640,8 @@ const Terminal = () => {
           // shared workspace links: #/seed/<id> loads those files into ~
           return tail.length ? `seed load ${tail[0]}` : 'help';
         case 'misc':
-          // legacy links: #/misc/calculator -> 'calculator'; bare #/misc -> 'help'
-          return tail.length ? joinTail.toLowerCase() : 'help';
+          // e.g., #/misc/calculator -> 'calculator'; bare #/misc -> 'misc'
+          return tail.length ? joinTail.toLowerCase() : 'misc';
         case 'games':
           // e.g., #/games/snake -> 'snake'
           return tail.length ? tail[0].toLowerCase() : 'games';

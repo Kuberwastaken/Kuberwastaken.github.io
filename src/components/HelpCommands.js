@@ -2,8 +2,11 @@ import React from 'react';
 
 // `help`: short and clickable, in the same [command] style as the welcome screen.
 
+// Commands that are really pages elsewhere on kuber.studio link there directly.
+const HREFS = { math: '/math/' };
+
 const cmd = (name) => (
-  <a key={name} href={`/#/${name}`} className="command-link" data-command={name} style={{ color: '#5abb9a', cursor: 'pointer' }}>[{name}]</a>
+  <a key={name} href={HREFS[name] || `/#/${name}`} className="command-link" data-command={name} style={{ color: '#5abb9a', cursor: 'pointer' }}>[{name}]</a>
 );
 
 const row = (names) => names.map((n, i) => <React.Fragment key={n}>{i > 0 && ' '}{cmd(n)}</React.Fragment>);
@@ -11,7 +14,7 @@ const row = (names) => names.map((n, i) => <React.Fragment key={n}>{i > 0 && ' '
 const HelpCommands = () => (
   <div style={{ margin: '20px 0', lineHeight: 1.7 }}>
     <h3>About me:</h3>
-    <p>{row(['who', 'skills', 'projects', 'resume', 'blog', 'games', 'clear'])}</p>
+    <p>{row(['who', 'skills', 'projects', 'resume', 'blog', 'math', 'misc'])}</p>
     <h3>Contact me:</h3>
     <p>{row(['email', 'linkedin', 'twitter', 'github'])}</p>
     <h3>This site is also a computer:</h3>
