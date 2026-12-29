@@ -3,6 +3,11 @@
 Running log of changes to kuber.studio, maintained by Instinct's site-keeper agent.
 Newest entries first.
 
+## 2026-12-30
+
+- Help now lists [math] or [m] (opens kuber.studio/math) where [games] was, and [miscellaneous] or [misc] where [clear] was. misc holds the games, utilities and searches. games/g and clear/c still work.
+- kuber.studio/math added to robots.txt (its sitemap), llms.txt and the plain-HTML sites list.
+
 ## 2026-12-13
 
 - Added Leanvidhan to the first row of projects, with FLM on the second row and Math Gambling on the third.

@@ -69,4 +69,5 @@ Allow: /
 
 Sitemap: https://kuber.studio/sitemap.xml
 Sitemap: https://kuber.studio/blog/sitemap.xml
+Sitemap: https://kuber.studio/math/sitemap.xml
 Sitemap: https://kuber.studio/internetonfire/sitemap.xml

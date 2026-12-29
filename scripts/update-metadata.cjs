@@ -508,6 +508,7 @@ Canonical: https://kuber.studio/llms.txt
   - RSS feed: https://kuber.studio/blog/index.xml
   - Sitemap: https://kuber.studio/blog/sitemap.xml
   - Source repo: https://github.com/Kuberwastaken/blog
+- **Math**: https://kuber.studio/math/ (every mathematics result, proof and paper, works without JS; sitemap at https://kuber.studio/math/sitemap.xml)
 - **Site map**: https://kuber.studio/sitemap.xml
 - **Robots**: https://kuber.studio/robots.txt
 
@@ -643,8 +644,7 @@ The following URLs open the portfolio and auto-run terminal commands. **These re
 - Who: https://kuber.studio/#/who
 - Projects: https://kuber.studio/#/projects
 - Skills: https://kuber.studio/#/skills
-- Misc: https://kuber.studio/#/misc
-- Games: https://kuber.studio/#/games
+- Misc (games, utilities, searches): https://kuber.studio/#/misc
 - Claude Code in the browser: https://kuber.studio/#/claude
 - OpenAI Codex in the browser: https://kuber.studio/#/codex
 - DOOM: https://kuber.studio/#/doom
@@ -1063,6 +1063,7 @@ function buildStaticFallbackHtml(blogPosts) {
         <h2>sites on kuber.studio</h2>
         <ul>
         <li>${staticLink('https://kuber.studio/blog/', 'kuber.studio/blog')} — MindDump, the blog</li>
+        <li>${staticLink('https://kuber.studio/math/', 'kuber.studio/math')} — math: every result, proof and paper</li>
         ${hostedHtml}
         <li>${staticLink('https://resume.kuber.studio/', 'resume.kuber.studio')} — resume</li>
         </ul>
