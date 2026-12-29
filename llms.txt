@@ -4,7 +4,7 @@
 
 The complete, self-contained reference for who I am, what I build, and where to find me. Contains my projects, skills, achievements, and press features — no additional requests needed.
 
-Last-Updated: 2026-12-25
+Last-Updated: 2026-12-29
 Canonical: https://kuber.studio/llms.txt
 
 ---
@@ -31,6 +31,7 @@ Canonical: https://kuber.studio/llms.txt
   - RSS feed: https://kuber.studio/blog/index.xml
   - Sitemap: https://kuber.studio/blog/sitemap.xml
   - Source repo: https://github.com/Kuberwastaken/blog
+- **Math**: https://kuber.studio/math/ (every mathematics result, proof and paper, works without JS; sitemap at https://kuber.studio/math/sitemap.xml)
 - **Site map**: https://kuber.studio/sitemap.xml
 - **Robots**: https://kuber.studio/robots.txt
 
@@ -675,8 +676,7 @@ The following URLs open the portfolio and auto-run terminal commands. **These re
 - Who: https://kuber.studio/#/who
 - Projects: https://kuber.studio/#/projects
 - Skills: https://kuber.studio/#/skills
-- Misc: https://kuber.studio/#/misc
-- Games: https://kuber.studio/#/games
+- Misc (games, utilities, searches): https://kuber.studio/#/misc
 - Claude Code in the browser: https://kuber.studio/#/claude
 - OpenAI Codex in the browser: https://kuber.studio/#/codex
 - DOOM: https://kuber.studio/#/doom
