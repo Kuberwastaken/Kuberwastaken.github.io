@@ -1194,6 +1194,7 @@ function pageShell({ title, description, socialDescription, canonical, jsonLd, b
   <meta name="twitter:description" content="${escapeHtml(ogDesc)}">
   <meta name="twitter:image" content="${escapeHtml(ogImage)}">${ogAlt ? `\n  <meta name="twitter:image:alt" content="${escapeHtml(ogAlt)}">` : ''}
   <meta name="theme-color" content="#000000">
+  <link rel="icon" type="image/png" sizes="192x192" href="/android-chrome-192x192.png">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
   <link rel="preload" href="/fonts/GeistMono.woff2" as="font" type="font/woff2" crossorigin>
   <style>@font-face { font-family: 'Geist Mono'; src: url('/fonts/GeistMono.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }${PAGE_CSS}</style>
