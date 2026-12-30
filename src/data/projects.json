@@ -85,6 +85,7 @@
     },
     {
         "title": "Autonomous Counterexample Discovery with Agentic Loops",
+        "research": {"url": "https://kuber.studio/math/c5k4/", "label": "Graph counterexamples and proofs"},
         "description": "Disproved [11+ graph theory conjectures](https://github.com/google-deepmind/formal-conjectures/pulls?q=is%3Apr+author%3AKuberwastaken+is%3Amerged), starting with [WOWII 63 & 85](https://github.com/google-deepmind/formal-conjectures/pull/4592), with agentic loops running GPT 5.6 Terra Medium in Claurst — now an autonomous counterexample-discovery program working with Google DeepMind's formal-conjectures maintainers, 24 PRs upstream so far.",
         "pageMedia": [
             {
@@ -102,6 +103,7 @@
     },
     {
         "title": "Math Gambling",
+        "research": {"url": "https://kuber.studio/math/three-cubes/", "label": "Sum of three cubes research"},
         "description": "A volunteer-computing search for integers x, y, and z where x³ + y³ + z³ = 114. Stake spare processor time in the browser or run the local worker; every exact search expands the shared frontier, and one winning hand would settle a famously stubborn case of the sum-of-three-cubes problem.",
         "pageMedia": [
             {
@@ -138,7 +140,8 @@
     },
     {
         "title": "Exact Volume Bin Packing",
-        "description": "Lean Disproof of Yuan–Teng–Sun's three-item bin packing conjecture from OpenAI/math. The authors wrote a [V2 paper](https://hexagonmath.org/2610.00395v2) addressing this.",
+        "research": {"url": "https://kuber.studio/math/bin-packing/", "label": "Exact-volume bin packing proof"},
+        "description": "I formalized a disproof of Conjecture 9.1 in Lean 4. Even at exact volume, the additive gap in three-item bin packing is unbounded. Yuan, Teng and Sun give a second proof in [their revised paper](https://hexagonmath.org/2610.00395v2).",
         "pageMedia": [
             {
                 "src": "/images/project-pages/exact-volume-bin-packing.jpg",

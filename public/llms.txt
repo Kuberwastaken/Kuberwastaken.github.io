@@ -4,7 +4,7 @@
 
 The complete, self-contained reference for who I am, what I build, and where to find me. Contains my projects, skills, achievements, and press features — no additional requests needed.
 
-Last-Updated: 2026-12-29
+Last-Updated: 2026-12-30
 Canonical: https://kuber.studio/llms.txt
 
 ---
@@ -288,10 +288,12 @@ Ordered by implementation complexity:
 
 - Autonomous Counterexample Discovery with Agentic Loops — Disproved [11+ graph theory conjectures](https://github.com/google-deepmind/formal-conjectures/pulls?q=is%3Apr+author%3AKuberwastaken+is%3Amerged), starting with [WOWII 63 & 85](https://github.com/google-deepmind/formal-conjectures/pull/4592), with agentic loops running GPT 5.6 Terra Medium in Claurst — now an autonomous counterexample-discovery program working with Google DeepMind's formal-conjectures maintainers, 24 PRs upstream so far.
   - Count clarity: Upstream status (2026-10-18): 24 PRs were submitted; 19 merged, 1 open, and 4 closed unmerged. The 19 merged PRs are 6 disproof PRs covering 7 conjectures, 1 proof PR, and 12 formalisation-repair PRs. Keep these units separate: the portfolio's 11+ headline is a campaign disproof tally with attribution and novelty caveats documented in the results index, not the merged-upstream PR count. Results index: https://github.com/Kuberwastaken/c5-k4/blob/main/RESULTS.md
+  - Graph counterexamples and proofs: https://kuber.studio/math/c5k4/
   - GitHub: https://github.com/Kuberwastaken/c5-k4
   - X: https://x.com/kuberwastaken/status/2080363523167981886
 
 - Math Gambling — A volunteer-computing search for integers x, y, and z where x³ + y³ + z³ = 114. Stake spare processor time in the browser or run the local worker; every exact search expands the shared frontier, and one winning hand would settle a famously stubborn case of the sum-of-three-cubes problem.
+  - Sum of three cubes research: https://kuber.studio/math/three-cubes/
   - Site: https://kuber.studio/math-gambling/
   - GitHub: https://github.com/Kuberwastaken/math-gambling
   - X: https://x.com/kuberwastaken/status/2098056655711986138
@@ -377,8 +379,9 @@ Featured by OpenAI as the #1 hardware feature in [You can just build things](htt
   - GitHub: https://github.com/Kuberwastaken/kindle-ai-usage
   - X: https://x.com/kuberwastaken/status/2091787342608842961
 
-- Exact Volume Bin Packing — Lean Disproof of Yuan–Teng–Sun's three-item bin packing conjecture from OpenAI/math. The authors wrote a [V2 paper](https://hexagonmath.org/2610.00395v2) addressing this.
+- Exact Volume Bin Packing — I formalized a disproof of Conjecture 9.1 in Lean 4. Even at exact volume, the additive gap in three-item bin packing is unbounded. Yuan, Teng and Sun give a second proof in [their revised paper](https://hexagonmath.org/2610.00395v2).
   - Count clarity: Result: for every c >= 0 there is an instance of 3m items with sizes in (1/4, 1/2), total size exactly m and configuration-LP optimum exactly m, with no integral packing into m+c bins. Conjecture 9.1 is the c = 1 case. Key theorems: ExactPacking.refute_conjecture_9_1 and NormalizedPacking.unbounded_normalized_gap. Attribution: the starting five-item gap and 44 vendored Lean files are from openai/math (Apache 2.0); Ilan Doron-Arad proved an unbounded gap without the exact-volume restriction. Formal existence result, not peer reviewed, no priority claim. Zenodo DOI 10.5281/zenodo.24869188.
+  - Exact-volume bin packing proof: https://kuber.studio/math/bin-packing/
   - Site: https://kuber.studio/exact-volume-bin-packing/
   - GitHub: https://github.com/Kuberwastaken/exact-volume-bin-packing
   - X: https://x.com/kuberwastaken/status/2129272248381087867

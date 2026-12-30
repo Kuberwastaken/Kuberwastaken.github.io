@@ -77,6 +77,7 @@ function formatProjectForLlmsTxt(project) {
   }
 
   const links = [];
+  if (project.research) links.push(`${project.research.label}: ${project.research.url}`);
   if (project.website) links.push(`Site: ${project.website}`);
   if (project.github) links.push(`GitHub: ${project.github}`);
 
@@ -1209,8 +1210,13 @@ ${body}
 `;
 }
 
+function researchLink(p) {
+  return p.research ? `<a href="${escapeHtml(p.research.url)}">${escapeHtml(p.research.label)}</a>` : '';
+}
+
 function projectLinks(p) {
   const links = [];
+  if (p.research) links.push(researchLink(p));
   if (p.website) links.push(`<a href="${escapeHtml(p.website)}" rel="noopener">Visit the site</a>`);
   if (p.github) links.push(`<a href="${escapeHtml(p.github)}" rel="noopener">Source on GitHub</a>`);
   const extras = p.extra ? (Array.isArray(p.extra) ? p.extra : [p.extra]) : [];
@@ -1322,6 +1328,7 @@ function updateProjectPages() {
           description: plainSummary(p.description, 500),
           url,
           ...(p.website ? { sameAs: [p.website] } : {}),
+          ...(p.research ? { subjectOf: { '@type': 'ScholarlyArticle', url: p.research.url, name: p.research.label } } : {}),
           ...(p.github ? { codeRepository: p.github } : {}),
           author: person,
           creator: person,
@@ -1366,7 +1373,7 @@ function updateProjectPages() {
   const active = projects.filter(p => !p.archived);
   const archived = projects.filter(p => p.archived);
   // Text only: the pictures and GIFs live on each project's own page.
-  const item = p => `    <li><a class="t" href="/projects/${p.slug}/">${escapeHtml(p.title)}</a><p>${escapeHtml(plainSummary(p.description, 180))}</p></li>`;
+  const item = p => `    <li><a class="t" href="/projects/${p.slug}/">${escapeHtml(p.title)}</a><p>${escapeHtml(plainSummary(p.description, 180))}${p.research ? ' · '+researchLink(p) : ''}</p></li>`;
   const listBody = `  <nav class="crumbs"><a href="/">kuber.studio</a> / projects</nav>
   <h1>Projects by Kuber Mehta</h1>
   <p>${active.length} projects, from coding agents and AI research to hardware hacks and games. Each one has its own page below;
@@ -1564,6 +1571,7 @@ function updateSitemap() {
     ...projectsData.map(p => ({ loc: `${base}/projects/${projectSlug(p.title)}/`, lastmod: projectsDate })),
     { loc: `${base}/tos/`, lastmod: gitDate(['src/components/ToS.js']) },
     { loc: `${base}/blog/` },
+    { loc: `${base}/math/` },
     { loc: `${base}/picogpt/` }, // its project entry has no website link
   ];
 
