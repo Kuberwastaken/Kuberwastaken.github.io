@@ -4,7 +4,7 @@
 
 The complete, self-contained reference for who I am, what I build, and where to find me. Contains my projects, skills, achievements, and press features — no additional requests needed.
 
-Last-Updated: 2026-12-30
+Last-Updated: 2026-12-31
 Canonical: https://kuber.studio/llms.txt
 
 ---
@@ -76,7 +76,7 @@ Hi! I'm Kuber Mehta (kuberwastaken), an AI developer from New Delhi, India.
 I'm studying Computer Science & Machine Learning at BITS Pilani and AI & Data Science at IP University.
 I'm currently part of [Razorpay's](https://razorpay.com) Central AI Initiatives team, where we primarily build foundational models ([Vulcan](https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/)) and [agent-to-agent (A2A) systems](https://x.com/RazorpayTech/status/2127737311756800082) like [Hive](https://x.com/RazorpayTech/status/2125610976917835803). Alongside that, I work on generative UI for LLMs, world-model caching, and more at [PolyThink Labs](https://www.polyth.ink/).
 
-Chances are, you've come here after seeing one of my projects. Most of them start as an intrusive idea and turn into what I call a SideQuest — run Projects to see some of my favorites.
+Chances are, you've come here after seeing one of my projects. Most of them start as an intrusive idea and turn into what I call a SideQuest — run Projects to see some of my favorites, and math for the math work.
 
 I also write a blog named MindDump now at 20-50k readers.
 
