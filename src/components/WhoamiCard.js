@@ -20,6 +20,9 @@ const WhoamiCard = React.memo(() => (
         <p dangerouslySetInnerHTML={{ __html: profileData.bio.education }} />
       </div>
       <div className="whoami-section">
+        <p dangerouslySetInnerHTML={{ __html: profileData.bio.current_role }} />
+      </div>
+      <div className="whoami-section">
         <p dangerouslySetInnerHTML={{ __html: profileData.bio.blog_highlight }} />
       </div>
       <div className="whoami-section">

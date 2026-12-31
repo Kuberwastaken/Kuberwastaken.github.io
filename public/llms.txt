@@ -74,17 +74,16 @@ Canonical: https://kuber.studio/llms.txt
 Hi! I'm Kuber Mehta (kuberwastaken), an AI developer from New Delhi, India.
 
 I'm studying Computer Science & Machine Learning at BITS Pilani and AI & Data Science at IP University.
-I'm currently part of [Razorpay's](https://razorpay.com) Central AI Initiatives team, where we primarily build foundational models ([Vulcan](https://razorpay.com/blog/vulcan-how-razorpay-built-a-foundation-model-for-payment-decisions/)) and [agent-to-agent (A2A) systems](https://x.com/RazorpayTech/status/2127737311756800082) like [Hive](https://x.com/RazorpayTech/status/2125610976917835803). Alongside that, I work on generative UI for LLMs, world-model caching, and more at [PolyThink Labs](https://www.polyth.ink/).
 
-Chances are, you've come here after seeing one of my projects or math work. Most of them start as an intrusive idea and turn into what I call a SideQuest.
+Chances are, you're here because of one of my projects or math work. Most start as an intrusive idea and turn into what I call a SideQuest.
 
-I also write a blog named MindDump now at 20-50k readers.
+I write a blog called MindDump, now at 20–50k readers.
 
-Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai), AI Agents Websocket Framework LEAD Intern @ HTMX (thanks Twitter)
+Previously: Business Fellow @ Perplexity, AI Summer Resident @ Nas Daily (Dubai), AI Agents WebSocket Framework LEAD Intern @ HTMX (thanks Twitter)
 
-Fun Fact: I started making games on Roblox when I was 12, made over 1 Million Robux by 14, at 16 I got into 3D modelling and won India's biggest student contest for it, and I almost went to culinary school at 17 because I sucked at math - glad it worked out though :)
+Fun Fact: I started making Roblox games at 12, made over a million Robux by 14, got into 3D modelling and won India's biggest student contest for it at 16, and almost went to culinary school at 17 because I sucked at math. Glad it worked out though :)
 
-At my core, I love Building (& Breaking) things, so if you're making something cool and ambitious, reach out via twitter or linkedin.
+At my core, I love Building (& Breaking) things, so if you're making something cool and ambitious, reach out via Twitter or LinkedIn.
 
 ---
 

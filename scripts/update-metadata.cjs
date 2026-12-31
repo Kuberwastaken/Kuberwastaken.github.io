@@ -883,8 +883,9 @@ function buildStaticFallbackHtml(blogPosts) {
 
   const bioHtml = [
     profileData.bio.intro,
-    profileData.bio.education,
     profileData.bio.projects_highlight,
+    profileData.bio.education,
+    profileData.bio.current_role,
     profileData.bio.blog_highlight,
     profileData.bio.current_work,
     profileData.bio.skills_highlight,
